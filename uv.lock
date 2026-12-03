@@ -885,7 +885,7 @@ wheels = [
 
 [[package]]
 name = "openbao-mcp"
-version = "2.3.10"
+version = "2.4.1"
 source = { editable = "." }
 dependencies = [
     { name = "scion-sdk", extra = ["mcp"] },
