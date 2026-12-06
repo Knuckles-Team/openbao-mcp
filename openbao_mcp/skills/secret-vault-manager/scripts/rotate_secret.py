@@ -15,6 +15,10 @@ SAFETY CONTRACT (see the skill's references/rotation-operational-facts.md):
     `AUTO_MINTABLE` (currently just `OPENBAO_TOKEN`) are minted in-house through a
     narrowly-scoped OpenBao capability (`mint_provider_value` / `mint_openbao_token`,
     see operational fact 8) instead of refusing.
+  - An auto-minted OpenBao token carries a bounded TTL: the default is
+    `MINT_TTL_DEFAULT` (1h); the operator override `--mint-ttl` is accepted only
+    up to `MINT_TTL_MAX` (24h). An override above the maximum refuses the mint
+    before any cluster call.
   - A secret VALUE is never passed as a CLI argument (it would leak into `ps`/shell
     history/kubectl audit logs) and never printed/logged — only lengths, hashes, and
     KV version numbers are.
@@ -41,6 +45,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -114,49 +119,52 @@ def load_snapshot_files(es_path: str, secrets_path: str, workloads_path: str):
 
 # ---------------------------------------------------------------------------
 # OpenBao KV v2 read-merge-write via the openbao-mcp pod (never our own env)
+#
+# The helper imports the connector's own governed client (openbao_mcp), so
+# every OpenBao request goes through the SDK governed HTTP client and the
+# connector's TLS/auth plumbing -- never a raw HTTP call of its own (R001).
 # ---------------------------------------------------------------------------
 
 _KV_HELPER = r"""
-import json, os, sys, urllib.request
-
-def _req(method, path, payload=None):
-    url = os.environ["OPENBAO_URL"] + path
-    data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                  headers={"X-Vault-Token": os.environ["OPENBAO_TOKEN"],
-                                           "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        body = resp.read()
-        return json.loads(body) if body else {}
+import json, os, sys
+from openbao_mcp.api.api_client_full import Client
 
 cmd = json.loads(sys.stdin.read())
 action = cmd["action"]
 mount = cmd.get("mount", "apps")
 path = cmd["path"]
 
+base_url = (os.environ.get("OPENBAO_URL") or "").strip()
+if not base_url:
+    print(json.dumps({"error": "OPENBAO_URL not set on this pod -- "
+                                "refusing to fall back to a plaintext address"}))
+    sys.exit(1)
+
+client = Client(base_url, token=os.environ["OPENBAO_TOKEN"])
+
 if action == "metadata":
-    out = _req("GET", f"/v1/{mount}/metadata/{path}")
+    out = client.request("GET", f"/v1/{mount}/metadata/{path}")
     meta = out.get("data", {})
     print(json.dumps({"current_version": meta.get("current_version"),
                        "versions": sorted(meta.get("versions", {}).keys(), key=int)}))
 elif action == "read_keys":
-    out = _req("GET", f"/v1/{mount}/data/{path}")
+    out = client.request("GET", f"/v1/{mount}/data/{path}")
     data = out.get("data", {}).get("data", {}) or {}
     print(json.dumps({"keys": sorted(data.keys()), "version": out.get("data", {}).get("metadata", {}).get("version")}))
 elif action == "merge_write":
     new_key = cmd["new_key"]
     new_value = cmd["new_value"]
-    existing = _req("GET", f"/v1/{mount}/data/{path}").get("data", {}).get("data", {}) or {}
+    existing = client.request("GET", f"/v1/{mount}/data/{path}").get("data", {}).get("data", {}) or {}
     merged = dict(existing)
     merged[new_key] = new_value
     del existing, new_value
-    out = _req("POST", f"/v1/{mount}/data/{path}", {"data": merged})
+    out = client.request("POST", f"/v1/{mount}/data/{path}", data={"data": merged})
     del merged
     print(json.dumps({"new_version": out.get("data", {}).get("version")}))
 elif action == "rollback":
     to_version = cmd["to_version"]
-    old = _req("GET", f"/v1/{mount}/data/{path}?version={to_version}").get("data", {}).get("data", {}) or {}
-    out = _req("POST", f"/v1/{mount}/data/{path}", {"data": old})
+    old = client.request("GET", f"/v1/{mount}/data/{path}?version={to_version}").get("data", {}).get("data", {}) or {}
+    out = client.request("POST", f"/v1/{mount}/data/{path}", data={"data": old})
     del old
     print(json.dumps({"restored_version": out.get("data", {}).get("version")}))
 else:
@@ -218,32 +226,65 @@ def kv_rollback(path: str, to_version: int) -> dict:
 # references/rotation-operational-facts.md). Everything else (Mattermost
 # bot tokens, Keycloak client secrets, ...) has NO entry in AUTO_MINTABLE and
 # stays a hard refusal -- this tool must never guess how to mint a credential
-# it doesn't have a verified, scoped path to mint.
+# it doesn't have a verified, scoped path to mint. The minted token's TTL is
+# bounded by the knobs below (CONN-OPENBAO-MCP-R001.1).
 # ---------------------------------------------------------------------------
 
-#: credential_key -> (policy to grant the minted OpenBao token, ttl)
+#: The minted-token TTL knobs (CONN-OPENBAO-MCP-R001.1): the default and the
+#: operator-overridable maximum. An override above the maximum refuses.
+MINT_TTL_DEFAULT = "1h"
+MINT_TTL_MAX = "24h"
+
+#: credential_key -> (policy to grant the minted OpenBao token, default TTL)
 AUTO_MINTABLE: dict[str, tuple[str, str]] = {
-    "OPENBAO_TOKEN": ("agent-apps-rw", "768h"),
+    "OPENBAO_TOKEN": ("agent-apps-rw", MINT_TTL_DEFAULT),
 }
 
-_MINT_HELPER = r"""
-import json, os, sys, urllib.request, urllib.error
+_TTL_UNIT_SECONDS = {"s": 1, "m": 60, "h": 3600}
+_TTL_RE = re.compile(r"(\d+)([smh])")
 
-def _req(method, path, token, payload=None):
-    url = os.environ["OPENBAO_URL"] + path
-    data = json.dumps(payload).encode() if payload is not None else None
-    req = urllib.request.Request(url, data=data, method=method,
-                                  headers={"X-Vault-Token": token,
-                                           "Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=10) as resp:
-        body = resp.read()
-        return json.loads(body) if body else {}
+
+def _ttl_seconds(ttl: str) -> int:
+    """Parse an OpenBao TTL knob value (digits + ``s``/``m``/``h``) to seconds."""
+    match = _TTL_RE.fullmatch(ttl.strip())
+    if not match:
+        raise ValueError(
+            f"invalid mint TTL {ttl!r}: expected digits followed by s, m or h (e.g. '1h')"
+        )
+    return int(match.group(1)) * _TTL_UNIT_SECONDS[match.group(2)]
+
+
+def _bounded_mint_ttl(override: str | None) -> str:
+    """The TTL to mint with: the operator override when given, else the default.
+
+    Refuses a value that is not a positive duration or that is above
+    ``MINT_TTL_MAX`` (CONN-OPENBAO-MCP-R001.1).
+    """
+    ttl = (override or "").strip() or MINT_TTL_DEFAULT
+    seconds = _ttl_seconds(ttl)
+    if not 0 < seconds <= _ttl_seconds(MINT_TTL_MAX):
+        raise ValueError(
+            f"refusing mint TTL {ttl!r}: the minted-token TTL must be above 0 "
+            f"and at most {MINT_TTL_MAX}"
+        )
+    return ttl
+
+
+_MINT_HELPER = r"""
+import json, os, sys
+from openbao_mcp.api.api_client_full import Client
 
 cmd = json.loads(sys.stdin.read())
-admin_token = os.environ.get("OPENBAO_ADMIN_TOKEN")
+admin_token = (os.environ.get("OPENBAO_ADMIN_TOKEN") or "").strip()
 if not admin_token:
     print(json.dumps({"error": "OPENBAO_ADMIN_TOKEN not set on this pod -- "
                                 "see TASK 3 wiring in references/rotation-operational-facts.md"}))
+    sys.exit(1)
+
+base_url = (os.environ.get("OPENBAO_URL") or "").strip()
+if not base_url:
+    print(json.dumps({"error": "OPENBAO_URL not set on this pod -- "
+                                "refusing to fall back to a plaintext address"}))
     sys.exit(1)
 
 try:
@@ -254,13 +295,17 @@ try:
     # even though the calling token's policy legitimately permits it. Verified
     # live: identical request/token, only this field's JSON type changed
     # (array -> string) flips 403 -> 200. See D-OBP-1 / D-OBP-2.
-    resp = _req("POST", "/v1/auth/token/create", admin_token, {
+    #
+    # The request goes through the connector's governed client (R001), built
+    # from the pod's own OPENBAO_URL and OPENBAO_ADMIN_TOKEN.
+    client = Client(base_url, token=admin_token)
+    resp = client.request("POST", "/v1/auth/token/create", data={
         "policies": cmd["policy"],
         "ttl": cmd["ttl"],
         "display_name": cmd.get("display_name", "rotate_secret-minted"),
     })
-except urllib.error.HTTPError as e:
-    print(json.dumps({"error": f"token/create failed: {e.code} {e.reason}"}))
+except Exception as e:
+    print(json.dumps({"error": f"token/create failed: {type(e).__name__}: {e}"}))
     sys.exit(1)
 
 auth = resp.get("auth") or {}
@@ -307,18 +352,23 @@ def mint_openbao_token(policy: str, ttl: str) -> tuple[str, str]:
     return out["client_token"], out["accessor"]
 
 
-def mint_provider_value(credential_key: str) -> tuple[str, str] | None:
+def mint_provider_value(
+    credential_key: str, ttl_override: str | None = None
+) -> tuple[str, str] | None:
     """Return ``(new_value, safe_description)`` if ``credential_key`` can be
     auto-minted in-house, else ``None`` -- meaning the caller must fall back
     to refusing (the credential has no verified in-house minting path and
     needs a human to run the provider's own mint flow + ``--new-value-file``).
 
-    ``safe_description`` never contains the minted value -- only policy/ttl/
-    accessor, which are safe to print.
+    ``ttl_override`` is the operator ``--mint-ttl`` value; it is accepted only
+    up to ``MINT_TTL_MAX`` (CONN-OPENBAO-MCP-R001.1), and a refused TTL raises
+    ``ValueError`` before any mint call. ``safe_description`` never contains
+    the minted value -- only policy/ttl/accessor, which are safe to print.
     """
     if credential_key not in AUTO_MINTABLE:
         return None
-    policy, ttl = AUTO_MINTABLE[credential_key]
+    policy, default_ttl = AUTO_MINTABLE[credential_key]
+    ttl = _bounded_mint_ttl(ttl_override if ttl_override is not None else default_ttl)
     token, accessor = mint_openbao_token(policy, ttl)
     return (
         token,
@@ -423,7 +473,11 @@ def _resolve_new_value(args, credential_key: str, credential_type: rl.Credential
     if credential_type.kind != "provider-issued":
         return credential_type.generator()
 
-    minted = mint_provider_value(credential_key)
+    try:
+        minted = mint_provider_value(credential_key, getattr(args, "mint_ttl", None))
+    except ValueError as exc:
+        print(f"Refusing to mint: {exc}", file=sys.stderr)
+        return None
     if minted is None:
         print(
             f"'{credential_key}' is provider-issued ({credential_type.description}). "
@@ -648,6 +702,14 @@ def main() -> int:
     p_exec.add_argument("--confirm", action="store_true")
     p_exec.add_argument(
         "--new-value-file", help="Path to a file containing a provider-minted value"
+    )
+    p_exec.add_argument(
+        "--mint-ttl",
+        default=None,
+        help=(
+            "TTL for an auto-minted credential, e.g. '1h' (default: 1h). "
+            "Accepted only up to the 24h maximum; an override above it refuses."
+        ),
     )
     p_exec.set_defaults(func=cmd_execute)
 

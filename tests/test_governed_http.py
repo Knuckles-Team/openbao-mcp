@@ -7,6 +7,8 @@ from scion_sdk.http import client as sdk_http
 from openbao_mcp.api import api_client_base
 from openbao_mcp.api.api_client_full import Client
 
+pytestmark = pytest.mark.spec("CONN-OPENBAO-MCP-R001")
+
 
 def _install(monkeypatch, handler):
     seen = {}

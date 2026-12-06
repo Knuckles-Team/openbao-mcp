@@ -4,6 +4,7 @@
 
 The connector must reach the OpenBao API only through the shared governed HTTP client.
 The client must keep the connector's TLS profile, token and namespace headers, and result shapes.
+The governed mint path must mint only short-lived tokens, and the connector must refuse to build a client without an explicit server address.
 
 ## Scope and owner
 
@@ -34,18 +35,33 @@ The fleet operator and the engine rely on this behaviour of `openbao-mcp`: The c
 
 1. **Given** the `openbao-mcp` connector built from the default branch, **When** `tests/test_governed_http.py::test_requests_go_through_governed_client_with_token` runs, **Then** `tests/test_governed_http.py` must exercise token and basic auth, namespace headers, the `LIST` method, empty bodies, and error statuses through the real client with a mock transport.
 
+### User Story 2 - Bounded minting and explicit address (Priority: P1)
+
+The fleet operator relies on this behaviour of `openbao-mcp`: the rotation skill mints only short-lived tokens through the governed client, and the connector refuses to build a client without an explicit server address. It is proven independently of the other stories.
+
+**Acceptance Scenarios**:
+
+1. **Given** the `openbao-mcp` connector built from the default branch, **When** `tests/test_rotate_secret_mint.py::test_mint_ttl_default_is_short_lived_and_override_above_max_refuses` runs, **Then** the mint TTL defaults to 1 hour, an override above 24 hours refuses the mint, and the mint request goes through the governed client.
+2. **Given** the `openbao-mcp` connector built from the default branch, **When** `tests/test_auth_address_refusal.py::test_get_client_refuses_without_an_explicit_address` runs, **Then** the connector refuses to build a client without an explicit server address and never falls back to a plaintext localhost address.
+
 ### Edge Cases
 
 - The vendor service is unreachable or rejects the credential: the connector returns the SDK typed error and never a partial result.
 - An argument outside the documented inputs is refused with the SDK typed refusal and causes no effect on the vendor service.
+- A mint TTL override above the 24h maximum or a malformed TTL is refused before any cluster call.
+- No server address in the configuration is refused before any client is built; a plaintext localhost fallback never exists.
 
 ## Requirements
 
 - **FR-001**: Governed transport. Rows: `CONN-OPENBAO-MCP-R001`.
+- **FR-002**: Bounded mint TTL on the governed mint path. Rows: `CONN-OPENBAO-MCP-R001.1`.
+- **FR-003**: Explicit server address or refusal. Rows: `CONN-OPENBAO-MCP-R001.2`.
 
 ## Success Criteria
 
 - **SC-001**: `tests/test_governed_http.py` must exercise token and basic auth, namespace headers, the `LIST` method, empty bodies, and error statuses through the real client with a mock transport. Rows: `CONN-OPENBAO-MCP-R001`.
+- **SC-002**: `tests/test_rotate_secret_mint.py::test_mint_ttl_default_is_short_lived_and_override_above_max_refuses` proves the mint TTL default, the override maximum and the governed-client mint path. Rows: `CONN-OPENBAO-MCP-R001.1`.
+- **SC-003**: `tests/test_auth_address_refusal.py::test_get_client_refuses_without_an_explicit_address` proves the refusal of a missing or blank server address. Rows: `CONN-OPENBAO-MCP-R001.2`.
 
 ## Assumptions
 
@@ -57,3 +73,7 @@ The fleet operator and the engine rely on this behaviour of `openbao-mcp`: The c
 | Label | Rows | Design section | Test ID | Evidence |
 |---|---|---|---|---|
 | FR-001 | `CONN-OPENBAO-MCP-R001` | plan.md Production caller chain | T-001 | tests/test_governed_http.py::test_requests_go_through_governed_client_with_token |
+| FR-002 | `CONN-OPENBAO-MCP-R001.1` | plan.md Production caller chain | T-002 | tests/test_rotate_secret_mint.py::test_mint_ttl_default_is_short_lived_and_override_above_max_refuses |
+| FR-003 | `CONN-OPENBAO-MCP-R001.2` | plan.md Production caller chain | T-003 | tests/test_auth_address_refusal.py::test_get_client_refuses_without_an_explicit_address |
+| SC-002 | `CONN-OPENBAO-MCP-R001.1` | plan.md Production caller chain | T-002 | tests/test_rotate_secret_mint.py::test_mint_ttl_default_is_short_lived_and_override_above_max_refuses |
+| SC-003 | `CONN-OPENBAO-MCP-R001.2` | plan.md Production caller chain | T-003 | tests/test_auth_address_refusal.py::test_get_client_refuses_without_an_explicit_address |
