@@ -33,7 +33,7 @@ _spec.loader.exec_module(rs)
 rl = rs.rl
 
 
-def _args(confirm=True, new_value_file=None, credential_key="TEST_KEY"):
+def _args(confirm=True, new_value_file=None, credential_key="TEST_KEY", mint_ttl=None):
     return SimpleNamespace(
         confirm=confirm,
         new_value_file=new_value_file,
@@ -41,6 +41,7 @@ def _args(confirm=True, new_value_file=None, credential_key="TEST_KEY"):
         external_secrets_json=None,
         secrets_json=None,
         workloads_json=None,
+        mint_ttl=mint_ttl,
     )
 
 
@@ -177,7 +178,7 @@ def test_cmd_execute_provider_issued_without_mint_path_refuses(monkeypatch):
     monkeypatch.setattr(
         rl, "classify_credential", lambda key: _provider_issued_credential_type()
     )
-    monkeypatch.setattr(rs, "mint_provider_value", lambda key: None)
+    monkeypatch.setattr(rs, "mint_provider_value", lambda key, ttl=None: None)
 
     def _boom(*a, **k):
         raise AssertionError("must not write without a value")
@@ -222,7 +223,9 @@ def test_cmd_execute_auto_mints_when_provider_issued_and_mintable(monkeypatch):
         rl, "classify_credential", lambda key: _provider_issued_credential_type()
     )
     monkeypatch.setattr(
-        rs, "mint_provider_value", lambda key: ("MINTED-VALUE", "minted via test")
+        rs,
+        "mint_provider_value",
+        lambda key, ttl=None: ("MINTED-VALUE", "minted via test"),
     )
 
     calls = []
@@ -239,3 +242,23 @@ def test_cmd_execute_auto_mints_when_provider_issued_and_mintable(monkeypatch):
 
     assert result == 0
     assert calls == ["MINTED-VALUE"]
+
+
+def test_cmd_execute_refuses_mint_ttl_above_max(monkeypatch):
+    # CONN-OPENBAO-MCP-R001.1 wiring: an operator --mint-ttl override above
+    # the maximum refuses the rotation before any mint or write happens.
+    discovery = _one_consumer_discovery()
+    monkeypatch.setattr(rs, "_discovery_from_args", lambda args: discovery)
+    monkeypatch.setattr(
+        rl, "classify_credential", lambda key: _provider_issued_credential_type()
+    )
+
+    def _boom(*a, **k):
+        raise AssertionError("no mint or write should happen for a refused TTL")
+
+    monkeypatch.setattr(rs, "mint_openbao_token", _boom)
+    monkeypatch.setattr(rs, "kv_merge_write", _boom)
+
+    result = rs.cmd_execute(_args(credential_key="OPENBAO_TOKEN", mint_ttl="48h"))
+
+    assert result == 3

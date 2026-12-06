@@ -153,15 +153,21 @@ blanket admin/root token:
   piped via stdin into an ephemeral `kubectl exec` — never written to disk,
   never stored in any pod's env, never printed. It has no ongoing role.
 - `rotate_secret.py`'s `AUTO_MINTABLE` registry maps `OPENBAO_TOKEN ->
-  ("agent-apps-rw", "768h")`. `mint_provider_value()` consults it first;
+  ("agent-apps-rw", "1h")`. `mint_provider_value()` consults it first;
   anything NOT listed there (Mattermost tokens, Keycloak client secrets, …)
   still falls through to the original hard refusal — auto-minting is opt-in
   per credential type, never a blanket bypass of the provider-issued check.
+  The minted token's TTL is bounded (CONN-OPENBAO-MCP-R001.1): the default is
+  `MINT_TTL_DEFAULT` (1h) and the operator override `--mint-ttl` is accepted
+  only up to `MINT_TTL_MAX` (24h); an override above the maximum refuses the
+  mint before any cluster call.
 - The mint call itself (`mint_openbao_token`) execs into
   `deploy/openbao-mcp` and POSTs `/v1/auth/token/create` using the pod's own
-  `OPENBAO_ADMIN_TOKEN` — never this script's local environment — mirroring
+  `OPENBAO_ADMIN_TOKEN` — never this script's local environment. The request
+  goes through the connector's governed client (`openbao_mcp`), mirroring
   exactly how `_kv_call` already talks to OpenBao through that pod's
-  `OPENBAO_TOKEN`. The minted value is returned to the caller for immediate
+  `OPENBAO_TOKEN`; the skill script carries no raw urllib request of its own.
+  The minted value is returned to the caller for immediate
   use in `kv_merge_write` and is never `print()`'d/logged by this tool; only
   its accessor (safe — cannot authenticate anything) appears in output.
 
