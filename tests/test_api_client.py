@@ -27,7 +27,7 @@ def test_api_client_endpoints(mock_ctx, monkeypatch):
     """CONCEPT:BO-OS.governance.bao Verify endpoint configuration on dynamic client."""
     from openbao_mcp.auth import get_client
 
-    monkeypatch.setenv("OPENBAO_URL", "https://bao.example.internal")
+    monkeypatch.setenv("OPENBAO_URL", "https://bao.example.com")
     client = get_client()
     assert client is not None
     assert hasattr(client, "request")

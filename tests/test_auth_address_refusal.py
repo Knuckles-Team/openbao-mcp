@@ -35,9 +35,9 @@ def test_get_client_builds_from_the_explicit_address(monkeypatch):
     # The first-preference address is blank; the second-preference
     # OPENBAO_MCP_BASE_URL is explicit, so the client is built from it.
     monkeypatch.setenv("OPENBAO_URL", "  ")
-    monkeypatch.setenv("OPENBAO_MCP_BASE_URL", "https://bao.example.internal")
+    monkeypatch.setenv("OPENBAO_MCP_BASE_URL", "https://bao.example.com")
 
     client = get_client()
 
     assert client is not None
-    assert client.base_url == "https://bao.example.internal"
+    assert client.base_url == "https://bao.example.com"
