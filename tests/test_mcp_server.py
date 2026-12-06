@@ -7,6 +7,7 @@ def setup_mcp_env(monkeypatch):
     monkeypatch.setenv("SYSTOOL", "True")
     monkeypatch.setenv("AUTHTOOL", "True")
     monkeypatch.setenv("SSHTOOL", "True")
+    monkeypatch.setenv("OPENBAO_URL", "https://bao.example.internal")
 
 
 @pytest.mark.concept("BO-OS.identity.bao")

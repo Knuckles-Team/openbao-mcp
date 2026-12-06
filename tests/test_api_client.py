@@ -23,10 +23,11 @@ def test_api_client_basic_mock(mock_ctx):
 
 
 @pytest.mark.concept("BO-OS.governance.bao")
-def test_api_client_endpoints(mock_ctx):
+def test_api_client_endpoints(mock_ctx, monkeypatch):
     """CONCEPT:BO-OS.governance.bao Verify endpoint configuration on dynamic client."""
     from openbao_mcp.auth import get_client
 
+    monkeypatch.setenv("OPENBAO_URL", "https://bao.example.internal")
     client = get_client()
     assert client is not None
     assert hasattr(client, "request")
