@@ -7,6 +7,7 @@ Governing spec: [spec.md](spec.md).
 | T-001 | `CONN-OPENBAO-MCP-R001` | `tests/test_governed_http.py::test_requests_go_through_governed_client_with_token` | `tests/test_governed_http.py` must exercise token and basic auth, namespace headers, the `LIST` method, empty bodies, and error statuses through the real client with a mock transport. |
 | T-002 | `CONN-OPENBAO-MCP-R001.1` | `tests/test_rotate_secret_mint.py::test_mint_ttl_default_is_short_lived_and_override_above_max_refuses` | The mint TTL defaults to 1h; an override above the 24h maximum refuses the mint; the mint request goes through the governed client and the minted token never appears in output or errors. |
 | T-003 | `CONN-OPENBAO-MCP-R001.2` | `tests/test_auth_address_refusal.py::test_get_client_refuses_without_an_explicit_address` | `get_client` refuses a missing or blank server address and never falls back to a plaintext localhost address. |
+| T-004 | `CONN-OPENBAO-MCP-R001.3` | `tests/test_namespace_propagation.py::test_configured_namespace_reaches_the_request_headers` | The configured namespace reaches the request headers of every new client; the per-call override wins for that call only; an empty override targets root without leaking; a `403` stays a permission error. |
 
 ## Negative and boundary cases
 

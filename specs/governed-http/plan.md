@@ -301,6 +301,16 @@ None. The rows depend only on the published `scion-sdk` package, which the conne
 - State: None. The minted-token TTL is one bounded request parameter, not a lifecycle.
 - Environment: The operator override is the `--mint-ttl` flag of the `execute` subcommand, starting at `MINT_TTL_DEFAULT = "1h"` and bounded by `MINT_TTL_MAX = "24h"`. The server address is the `OPENBAO_URL` configuration of the connector.
 
+### Namespace propagation (CONN-OPENBAO-MCP-R001.3)
+
+- Owner: This repository. The default application lives in `get_client` (`openbao_mcp/auth.py`); the per-call override lives in `read_secret` and `list_secrets` (`openbao_mcp/api/api_client_secrets.py`) and in the typed secret tools (`openbao_mcp/mcp/mcp_secrets.py`). The namespace header methods stay the ported `Client` capability (`openbao_mcp/api/api_client_full.py`).
+- Cohesion: The factory default, the per-call override and the bound test land in one change; the three code edits form one behaviour.
+- Dependency direction: The edits reuse the connector's own `Client.SetNamespace` and `Client.WithNamespace` methods and the SDK `setting`; no import points toward code that changes with this row.
+- Interface depth: None. No new abstraction: the typed tools apply the override with `Client.WithNamespace` (a clone, so nothing leaks to the next call), the secret operations apply it with the existing `ApiClientBase.request` headers argument, and `get_client` keeps its one public signature.
+- Special cases: A blank configured namespace takes no effect and targets root. An empty per-call override targets root for that call only; a whitespace-only override behaves as empty. A server `403` stays a permission error.
+- State: None. The namespace is one request parameter, never a cached client selection.
+- Environment: The operator default is the `OPENBAO_NAMESPACE` configuration of the connector; the per-call override is the `namespace` argument of the secret read and list operations.
+
 ## Phase 2: Task approach
 
 `tasks.md` holds one task per row, producer first. Rows that depend on none run in parallel. A task is checked when its `Spec:` trailer is on the default branch.
@@ -319,7 +329,8 @@ None. The constitution check passed.
 
 - `CONN-OPENBAO-MCP-R001`: an MCP tool of `openbao_mcp/mcp/mcp_secrets.py` calls `Client` in `openbao_mcp/api/api_client_full.py`, which calls `ApiClientBase.request` (`openbao_mcp/api/api_client_base.py:46`); the session was built by `create_http_client` (`openbao_mcp/api/api_client_base.py:25`).
 - `CONN-OPENBAO-MCP-R001.1`: the `rotate_secret.py execute` CLI calls `mint_provider_value`, which calls `mint_openbao_token`, which execs the mint helper in the openbao-mcp pod; the helper builds `Client` from `OPENBAO_URL` and `OPENBAO_ADMIN_TOKEN` and POSTs `/v1/auth/token/create` through `ApiClientBase.request` (`openbao_mcp/api/api_client_base.py:46`).
-- `CONN-OPENBAO-MCP-R001.2`: an MCP tool of `openbao_mcp/mcp/mcp_auth.py` depends on `get_client` (`openbao_mcp/auth.py:12`); `get_client` reads `OPENBAO_URL` and `OPENBAO_MCP_BASE_URL` through `scion_sdk.config.setting` and raises before any client is built when no address is set.
+- `CONN-OPENBAO-MCP-R001.2`: an MCP tool of `openbao_mcp/mcp/mcp_auth.py`, `openbao_mcp/mcp/mcp_secrets.py`, `openbao_mcp/mcp/mcp_ssh.py` and `openbao_mcp/mcp/mcp_sys.py` depends on `get_client` (`openbao_mcp/auth.py:12`); `get_client` reads `OPENBAO_URL` and `OPENBAO_MCP_BASE_URL` through `scion_sdk.config.setting` and raises before any client is built when no address is set.
+- `CONN-OPENBAO-MCP-R001.3`: an MCP tool of `openbao_mcp/mcp/mcp_secrets.py` and the `openbao_read_secret` and `openbao_list_secrets` operation tools of `ToolSurfaceApi` depend on `get_client` (`openbao_mcp/auth.py:12`); `get_client` reads `OPENBAO_NAMESPACE` through `scion_sdk.config.setting` and applies a non-empty value with `Client.SetNamespace` before returning the client.
 
 ## Cross-repo seams
 
