@@ -8,3 +8,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T002 [US1] CONN-OPENBAO-MCP-R002 Adopt scion-sdk 0.10.0 import paths. Size: S, 1 PR, 30 minutes.
 - [ ] T003 [US2] CONN-OPENBAO-MCP-R001.1 Bounded mint TTL on the governed mint path.
 - [ ] T004 [US2] CONN-OPENBAO-MCP-R001.2 Explicit server address or refusal.
+- [ ] T005 [US3] CONN-OPENBAO-MCP-R001.3 Default namespace propagation and per-call override.

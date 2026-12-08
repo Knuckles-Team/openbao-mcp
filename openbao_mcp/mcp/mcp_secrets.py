@@ -15,6 +15,30 @@ DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True}
 
 _CTX = Field(default=None, description="MCP context")
 
+_NAMESPACE_FIELD = Field(
+    default=None,
+    description=(
+        "Namespace for this call only; empty targets the root namespace. "
+        "Defaults to the configured namespace."
+    ),
+)
+
+
+def _scoped(client: Any, namespace: str | None) -> Any:
+    """The client for one call: the configured default, or a namespace clone.
+
+    A clone carries the override for this call only, so nothing leaks into
+    the next call (CONN-OPENBAO-MCP-R001.3). An empty namespace targets the
+    root namespace, never the configured default.
+    """
+    if namespace is None:
+        return client
+    ns = namespace.strip()
+    scoped = client.WithNamespace(ns)
+    if not ns:
+        scoped.ClearNamespace()
+    return scoped
+
 
 def register_secrets_tools(mcp: FastMCP):
     """Register the OpenBao logical and KV tools."""
@@ -67,11 +91,12 @@ def register_secrets_tools(mcp: FastMCP):
     @mcp.tool(tags={"logical"}, annotations=READ_ONLY)
     async def openbao_logical_list(
         path: str = Field(description="Full API path whose children are listed."),
+        namespace: str | None = _NAMESPACE_FIELD,
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
         """List the child keys under an OpenBao API path."""
-        return client.Logical().List(path)
+        return _scoped(client, namespace).Logical().List(path)
 
     @mcp.tool(tags={"logical"}, annotations=CHANGES_STATE)
     async def openbao_logical_unwrap(
@@ -86,11 +111,12 @@ def register_secrets_tools(mcp: FastMCP):
     async def openbao_kv2_get(
         secret_path: str = Field(description="Secret path inside the mount."),
         mount_path: str = Field(default="secret", description="KV v2 mount."),
+        namespace: str | None = _NAMESPACE_FIELD,
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
         """Read the latest version of a KV v2 secret."""
-        return client.KVv2(mount_path).Get(None, secret_path)
+        return _scoped(client, namespace).KVv2(mount_path).Get(None, secret_path)
 
     @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
     async def openbao_kv2_put(
