@@ -9,6 +9,7 @@ The `openbao-mcp` server serves its packaged skills, prompts and ontology to any
 ## Delivery mapping
 
 Component: openbao-mcp connector
+Part: conn.security.openbao-mcp — openbao-mcp
 
 Code: ../../openbao_mcp/__init__.py
 
