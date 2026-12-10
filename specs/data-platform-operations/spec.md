@@ -21,6 +21,7 @@ Owned: the one operation named in the row, touching `openbao_mcp/mcp/mcp_secrets
 ## Delivery mapping
 
 Component: openbao-mcp connector
+Part: conn.security.openbao-mcp — openbao-mcp
 
 Code: ../../openbao_mcp/__init__.py
 
