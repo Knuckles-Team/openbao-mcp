@@ -56,6 +56,12 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 refusals=(),
             ),
             ToolStep(
+                "openbao_kv2_metadata",
+                params=("secret_path",),
+                result=("path", "current_version", "created", "updated"),
+                refusals=(),
+            ),
+            ToolStep(
                 "openbao_kv1_get",
                 params=("secret_path",),
                 result=("result",),
@@ -459,6 +465,7 @@ LINKS: tuple[SurfaceLink, ...] = (
             "openbao_logical_list",
             "openbao_read_secret",
             "openbao_kv2_get",
+            "openbao_kv2_metadata",
             "openbao_kv1_get",
             "openbao_logical_read",
         ),

@@ -253,6 +253,7 @@ def _client_returning(resp):
     return client
 
 
+@pytest.mark.spec("CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R002")
 def test_redirect_is_an_error_not_a_result():
     client = _client_returning(
         _Resp(308, "<html>308</html>", {"location": "https://bao.test/v1/x"})
@@ -277,6 +278,7 @@ def test_permission_denied_carries_openbao_errors():
         client.request("GET", "/v1/x")
 
 
+@pytest.mark.spec("CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R003")
 def test_tool_surface_serves_no_client_plumbing():
     import inspect
 
