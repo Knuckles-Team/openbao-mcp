@@ -51,7 +51,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-import rotation_lib as rl  # noqa: E402
+import rotation_lib as rl
 
 DEFAULT_MOUNT = "apps"
 OPENBAO_EXEC_POD = (

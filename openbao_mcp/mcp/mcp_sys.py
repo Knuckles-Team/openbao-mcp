@@ -132,7 +132,7 @@ def register_sys_tools(mcp: FastMCP):
         mounts = client.get_mounts()
         try:
             server_info = client.get_health()
-        except Exception:  # noqa: BLE001 — health is best-effort context
+        except Exception:  # health is best-effort context
             server_info = None
         data = mounts.get("data") if isinstance(mounts, dict) else None
         listed = len(data) if isinstance(data, dict) else 0
