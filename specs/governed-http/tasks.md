@@ -9,3 +9,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T003 [US2] CONN-OPENBAO-MCP-R001.1 Bounded mint TTL on the governed mint path.
 - [ ] T004 [US2] CONN-OPENBAO-MCP-R001.2 Explicit server address or refusal.
 - [ ] T005 [US3] CONN-OPENBAO-MCP-R001.3 Default namespace propagation and per-call override.
+- [x] T006 [US1] CONN-OPENBAO-MCP-R003 Serve the scion-sdk 0.16 line: move the pin, relock, and bind the test.
