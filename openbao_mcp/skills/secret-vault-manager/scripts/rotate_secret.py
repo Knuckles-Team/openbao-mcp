@@ -468,7 +468,13 @@ def _resolve_new_value(args, credential_key: str, credential_type: rl.Credential
     (``AUTO_MINTABLE``) or refused; anything else is generated locally.
     """
     if args.new_value_file:
-        return Path(args.new_value_file).read_text().strip()
+        new_file = Path(args.new_value_file).resolve()
+        # Validate the path is within the current working directory to prevent path traversal
+        cwd = Path.cwd().resolve()
+        if not str(new_file).startswith(str(cwd)):
+            print("Error: new-value-file must be within the current working directory.", file=sys.stderr)
+            sys.exit(1)
+        return new_file.read_text().strip()
 
     if credential_type.kind != "provider-issued":
         return credential_type.generator()
