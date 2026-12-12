@@ -40,6 +40,70 @@ def _scoped(client: Any, namespace: str | None) -> Any:
     return scoped
 
 
+#: The logical actions the secrets surface dispatches. The set stays closed:
+#: a metadata-only surface must not grow a value-bearing action by accident.
+LOGICAL_ACTIONS = frozenset({"metadata"})
+
+
+def _dispatch_logical_action(
+    client: Any,
+    action: str,
+    *,
+    secret_path: str,
+    mount_path: str = "secret",
+    namespace: str | None = None,
+) -> dict[str, Any]:
+    """Route one metadata-only logical action; every other action is refused.
+
+    CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001: the ``metadata`` action
+    reuses the KV v2 ``GetMetadata`` method and curates its answer down to
+    path, current version, created and updated time plus the policy-to-path
+    capability matrix. No value, data or token key survives the curation.
+    """
+    if action not in LOGICAL_ACTIONS:
+        raise ValueError(
+            f"unknown logical action {action!r}: the secrets surface "
+            "dispatches metadata only"
+        )
+    scoped = _scoped(client, namespace)
+    response = scoped.KVv2(mount_path).GetMetadata(None, secret_path)
+    return _metadata_view(scoped, response, secret_path, mount_path)
+
+
+def _metadata_view(
+    client: Any, response: dict[str, Any], secret_path: str, mount_path: str
+) -> dict[str, Any]:
+    """Curate a GetMetadata answer; the raw response never leaves this file."""
+    body = response.get("data") or {}
+    versions = body.get("versions") or {}
+    current = body.get("current_version")
+    if current is None and versions:
+        current = max(int(number) for number in versions)
+    entry = versions.get(str(current)) or {}
+    path = f"{mount_path.strip('/')}/data/{secret_path.lstrip('/')}"
+    return {
+        "path": path,
+        "current_version": current,
+        "created": body.get("created_time") or entry.get("created_time"),
+        "updated": body.get("updated_time") or entry.get("created_time"),
+        "capabilities": _policy_capability_matrix(client, path),
+    }
+
+
+def _policy_capability_matrix(client: Any, path: str) -> dict[str, list[str]]:
+    """The token's policy names mapped to the path this operation covered.
+
+    Names only: policy rules (HCL) are never read and no secret value is
+    returned. A client that cannot answer the lookup yields an empty matrix.
+    """
+    try:
+        lookup = client.Auth().Token().LookupSelf()
+    except Exception:
+        return {}
+    policies = (lookup.get("data") or {}).get("policies") or []
+    return {str(policy): [path] for policy in policies}
+
+
 def register_secrets_tools(mcp: FastMCP):
     """Register the OpenBao logical and KV tools."""
 
@@ -154,6 +218,23 @@ def register_secrets_tools(mcp: FastMCP):
         if not confirm:
             return CONFIRMATION_REQUIRED
         return client.KVv2(mount_path).Delete(None, secret_path)
+
+    @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
+    async def openbao_kv2_metadata(
+        secret_path: str = Field(description="Secret path inside the mount."),
+        mount_path: str = Field(default="secret", description="KV v2 mount."),
+        namespace: str | None = _NAMESPACE_FIELD,
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> Any:
+        """Read KV v2 metadata only: version, times and the policy matrix; never a value."""
+        return _dispatch_logical_action(
+            client,
+            "metadata",
+            secret_path=secret_path,
+            mount_path=mount_path,
+            namespace=namespace,
+        )
 
     @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
     async def openbao_kv1_get(
