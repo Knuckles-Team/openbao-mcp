@@ -9,3 +9,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [x] T003 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R003 Client plumbing is not a tool.
 - [x] T004 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R004 The pack extends only the core ontology.
 - [x] T005 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 Destructive tools are declared destructive.
+- [ ] T006 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R006.1 Regenerate the client and the served surface from the pinned OpenBao API documentation so the 485 unbound operations are served; bound test `tests/test_surface_contracts.py::test_every_unbound_operation_is_served` (planned).
+- [ ] T007 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R006.2 Regenerate the client and the served surface from the pinned OpenBao API documentation so the 36 method-mismatched bindings match the documentation's methods; bound test `tests/test_surface_contracts.py::test_method_mismatches_are_reconciled` (planned).
