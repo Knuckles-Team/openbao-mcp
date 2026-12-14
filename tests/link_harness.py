@@ -110,3 +110,21 @@ def run_source(spec: IngestSourceSpec, records: list[dict[str, Any]]) -> Run:
         return await runner.sync(spec, mode="full")
 
     return Run(anyio.run(go), ingest)
+
+
+def served_sources(package: str) -> dict[str, IngestSourceSpec]:
+    """The sources a client reads from the served ``connector://resources`` document."""
+    from fastmcp import Client
+    from scion_sdk.connector import build_server
+    from scion_sdk.ingest.live_declaration import RESOURCES_URI
+    from scion_sdk.manifest.sources import IngestSourceDeclaration
+
+    mcp = build_server(package, command_args=[])[1]
+
+    async def read() -> str:
+        async with Client(mcp) as client:
+            contents = await client.read_resource(RESOURCES_URI)
+        return contents[0].text
+
+    document = IngestSourceDeclaration.model_validate_json(anyio.run(read))
+    return {s.source_id: s for s in document.sources}

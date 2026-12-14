@@ -5,7 +5,7 @@ from __future__ import annotations
 import secrets
 
 import pytest
-from link_harness import run_source
+from link_harness import run_source, served_sources
 from scion_sdk.ingest.live_declaration import load_declaration
 from scion_sdk.links import get_contract, key_node_id, normalize_key
 
@@ -94,3 +94,63 @@ def test_no_secret_material_reaches_a_record_or_a_refusal_sample() -> None:
         "linkkey:secret-repo-reference:repository:github.com/acme/widgets"
     ]
     assert SECRET not in run.text()
+
+
+REAL_SYS_MOUNTS = {
+    "request_id": "6e2d0a7e-0000-0000-0000-000000000000",
+    "lease_id": "",
+    "renewable": False,
+    "lease_duration": 0,
+    "secret/": {
+        "type": "kv",
+        "accessor": "kv_1a2b3c4d",
+        "description": "key/value secret storage",
+        "options": {
+            "version": "2",
+            "repository_url": "https://github.com/acme/widgets",
+        },
+        "config": {"default_lease_ttl": 0},
+    },
+    "sys/": {"type": "system", "accessor": "system_5e6f7a8b", "description": "system"},
+    "data": {
+        "secret/": {
+            "type": "kv",
+            "accessor": "kv_1a2b3c4d",
+            "description": "key/value secret storage",
+            "options": {
+                "version": "2",
+                "repository_url": "https://github.com/acme/widgets",
+            },
+            "config": {"default_lease_ttl": 0},
+        },
+        "sys/": {
+            "type": "system",
+            "accessor": "system_5e6f7a8b",
+            "description": "system",
+        },
+    },
+    "warnings": None,
+}
+
+
+def test_the_real_sys_mounts_response_feeds_the_source() -> None:
+    from openbao_mcp.mcp.mcp_sys import mount_records
+
+    records = mount_records(REAL_SYS_MOUNTS)
+    assert [r["accessor"] for r in records] == ["kv_1a2b3c4d", "system_5e6f7a8b"]
+    assert all("config" not in r for r in records)
+    run = run_source(_mount_source(), records)
+    assert run.report.state == "completed"
+    assert run.report.records_seen == 2
+    assert [str(e.target) for e in run.edges("securesRepository")] == [
+        "linkkey:secret-repo-reference:repository:github.com/acme/widgets"
+    ]
+
+
+def test_the_served_resource_reads_the_snapshot_tool_and_carries_the_edge() -> None:
+    served = served_sources("openbao_mcp")["openbao-mounts"]
+    assert served.tools == ("openbao_mounts_snapshot",)
+    assert served.records_path == "mounts"
+    assert [(e.contract, e.role, e.target_field) for e in served.edges] == [
+        (CONTRACT, "reference", "options.repository_url")
+    ]

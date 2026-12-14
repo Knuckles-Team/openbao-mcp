@@ -14,3 +14,9 @@ def mock_ctx():
             pass
 
     return MockCtx()
+
+
+@pytest.fixture(autouse=True)
+def _forge_hosts(monkeypatch):
+    """Repository link keys need the tenant's forge hosts (LINK_FORGE_HOSTS)."""
+    monkeypatch.setenv("LINK_FORGE_HOSTS", "github.com")

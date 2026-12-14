@@ -79,7 +79,8 @@ Mirror mount and server metadata into the knowledge graph (never secret values).
 
 1. `openbao_get_mounts`(no arguments)
 2. `openbao_get_health`(no arguments)
-3. `openbao_ingest_mounts`(no arguments)
+3. `openbao_mounts_snapshot`(no arguments)
+4. `openbao_ingest_mounts`(no arguments)
 
 ### log-in-and-validate-mfa
 

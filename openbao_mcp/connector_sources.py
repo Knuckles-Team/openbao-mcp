@@ -10,7 +10,7 @@ from scion_sdk.ingest.live_declaration import source_meta
 
 SOURCES = (
     source_meta(
-        tool="openbao_get_mounts",
+        tool="openbao_mounts_snapshot",
         source_id="openbao-mounts",
         record_type="SecretMount",
         id_field="accessor",
@@ -19,7 +19,7 @@ SOURCES = (
             "doc_type": "secret-mount",
             "params_style": "args",
         },
-        records_path="data",
+        records_path="mounts",
         server="openbao-mcp",
         text_field="description",
         title_field="type",

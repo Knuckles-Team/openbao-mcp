@@ -248,6 +248,9 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep("openbao_get_health", params=(), result=("result",), refusals=()),
             ToolStep(
+                "openbao_mounts_snapshot", params=(), result=("mounts",), refusals=()
+            ),
+            ToolStep(
                 "openbao_ingest_mounts", params=(), result=("result",), refusals=()
             ),
         ),
@@ -516,7 +519,12 @@ LINKS: tuple[SurfaceLink, ...] = (
     ),
     SurfaceLink(
         "ingest-mount-metadata",
-        tools=("openbao_get_mounts", "openbao_get_health", "openbao_ingest_mounts"),
+        tools=(
+            "openbao_get_mounts",
+            "openbao_get_health",
+            "openbao_mounts_snapshot",
+            "openbao_ingest_mounts",
+        ),
         prompts=(
             "openbao-mcp-operator",
             "openbao-mcp-secrets-steward",

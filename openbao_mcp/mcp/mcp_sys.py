@@ -14,6 +14,25 @@ CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True}
 
 
+_MOUNT_FIELDS = ("type", "accessor", "description", "options")
+
+
+def mount_records(mounts: Any) -> list[dict[str, Any]]:
+    """One metadata record per mount of a ``sys/mounts`` response.
+
+    The response keys each mount by its path, either at the top level or under
+    ``data``; every value holding a ``type`` is a mount.
+    """
+    if not isinstance(mounts, dict):
+        return []
+    data = mounts.get("data") if isinstance(mounts.get("data"), dict) else mounts
+    return [
+        {"path": path, **{k: config[k] for k in _MOUNT_FIELDS if k in config}}
+        for path, config in data.items()
+        if isinstance(config, dict) and "type" in config
+    ]
+
+
 def register_sys_tools(mcp: FastMCP):
     """Register the OpenBao sys tools."""
 
@@ -108,6 +127,20 @@ def register_sys_tools(mcp: FastMCP):
     ) -> Any:
         """Read the raft autopilot state: voters, health and failure tolerance."""
         return client.Sys().RaftAutopilotState()
+
+    @mcp.tool(tags={"sys", "kg"}, annotations=READ_ONLY)
+    async def openbao_mounts_snapshot(
+        client=Depends(get_client),
+        ctx: Context | None = Field(default=None, description="MCP context"),
+    ) -> dict:
+        """List the mounted secrets engines as one record per mount, metadata only.
+
+        Each record carries the mount path, engine type, accessor, description and
+        mount options, read from ``sys/mounts`` whatever response shape the server
+        gives. No secret value is read. The mount source of the connector reads this
+        list.
+        """
+        return {"mounts": mount_records(client.get_mounts())}
 
     @mcp.tool(tags={"sys", "kg"})
     async def openbao_ingest_mounts(
