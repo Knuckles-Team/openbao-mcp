@@ -103,3 +103,12 @@
     secrets and auth engines, and ACL policies, with their mount and governance
     relationships — federated into the scion-sdk knowledge-graph hub. METADATA ONLY:
     secret values are never modelled or ingested.""" .
+
+:securesRepository a owl:ObjectProperty ;
+    rdfs:label "secures repository" ;
+    rdfs:comment """Links a SecretMount to the shared repository key node named by the
+repository URL its mount options record (link contract secret-repo-reference, role
+reference). The key is the repository host, owner and name; it never carries a
+credential or a secret value.""" ;
+    rdfs:subPropertyOf core:securesRepository ;
+    rdfs:domain :SecretMount .

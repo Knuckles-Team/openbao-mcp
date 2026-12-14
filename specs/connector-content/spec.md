@@ -42,6 +42,31 @@ The fleet operator and the engine rely on this behaviour of `openbao-mcp`: `pypr
 
 - **SC-001**: `resources/list` includes `skill://` and `ontology://`; `prompts/list` includes each packaged prompt. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001`.
 
+## Cross-connector use cases
+
+The OpenBao secret mount records join with the classes other fleet connectors serve through the shared repository key node of the secret-repo-reference link contract. Each competency question joins this connector's classes with the classes served by at least two other fleet connectors.
+
+### CQ-1 Which secret mounts serve a repository whose pull requests github-agent serves and whose firing alerts lgtm-mcp raises?
+
+- Join keys: the repository key `repository:{host}/{owner}/{name}` minted by the contract's normalizer from each connector's own repository field
+- OWL: SecretMount securesRepository core:securesRepository, a sub-property over the shared key node; github-agent Repository carries the key as anchor, lgtm-mcp Alert as reference
+- SHACL: every SecretMount edge targets exactly one key node whose key matches the repository pattern; no key carries a credential or a secret value
+- UQL: SELECT ?m ?r WHERE { ?m a ?c ; core:securesRepository ?r . ?r core:hasLinkKey ?k }
+
+### CQ-2 Which repositories have secrets in both an OpenBao mount and a vaultwarden-mcp card item, and which github-agent check runs ran against them?
+
+- Join keys: the repository key shared by SecretMount, VaultwardenCardItem and the github-agent repository records
+- OWL: SecretMount securesRepository and VaultwardenCardItem securesRepository reach the same key node; github-agent CheckRun is an anchor of that key
+- SHACL: a SecretMount holds at most one securesRepository edge per distinct repository URL it records
+- UQL: SELECT ?r ?m ?i WHERE { ?m core:securesRepository ?r . ?i core:securesRepository ?r }
+
+### CQ-3 Which mount engine types back the repositories that lgtm-mcp alerts concern and github-agent pull requests change?
+
+- Join keys: the repository key, joined to the mount engine type
+- OWL: SecretMount engineType over the securesRepository key; Alert and PullRequest reach the same key node
+- SHACL: engineType is one string drawn from the mount type; the key node carries the contract and the key only
+- UQL: SELECT ?r ?t WHERE { ?m core:securesRepository ?r ; ?engineType ?t }
+
 ## Assumptions
 
 - The `openbao-mcp` package keeps the entry point and module layout named in the rows.

@@ -23,6 +23,14 @@ SOURCES = (
         server="openbao-mcp",
         text_field="description",
         title_field="type",
+        edges=[
+            {
+                "relationship": "securesRepository",
+                "target_field": "options.repository_url",
+                "contract": "secret-repo-reference",
+                "role": "reference",
+            },
+        ],
     ),
 )
 
