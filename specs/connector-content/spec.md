@@ -79,3 +79,5 @@ The OpenBao secret mount records join with the classes other fleet connectors se
 | FR-001 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001` | plan.md Production caller chain | T-001 | tests/test_default_content_surfaces.py::test_default_content_surfaces |
 | FR-002 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R004` | plan.md Production caller chain | T-004 | tests/test_ontology_extends_core.py::test_pack_declares_no_core_term |
 | FR-003 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005` | plan.md Production caller chain | T-005 | tests/test_destructive_declaration.py::test_destructive_tools_declare_the_destructive_hint |
+
+Cross-repo ID: PIPE-PAGES-R071 (pipelines' video hosting rule — the release-asset publication of CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010; it resolves against pipelines' main when its hosting PR merges).

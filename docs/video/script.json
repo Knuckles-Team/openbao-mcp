@@ -1,0 +1,47 @@
+{
+  "topic": "openbao-mcp — operations the data-platform vocabulary needs",
+  "voice": "af_heart",
+  "speed": 165,
+  "sentences": [
+    {
+      "beat": "hook",
+      "source": "README.md",
+      "text": "OpenBao Secrets and Encryption Key Vault orchestrator."
+    },
+    {
+      "beat": "framing",
+      "source": "README.md",
+      "text": "openbao-mcp serves its domain over MCP as an agent-connector-sdk connector."
+    },
+    {
+      "beat": "tools",
+      "source": "README.md",
+      "text": "Built with the highest architectural standards, incorporating dynamic facades, custom API routing, and FastMCP tool decoration."
+    },
+    {
+      "beat": "tools",
+      "source": "README.md",
+      "text": "FastMCP Declarative Tools: Fast, native schema registration with full inline validation."
+    },
+    {
+      "beat": "connect",
+      "source": "README.md",
+      "text": "Scion SDK core dependency (medulla)."
+    },
+    {
+      "beat": "use",
+      "source": "README.md",
+      "text": "Call an operation as act(action='<operation>', params={...}) (ask for reads); find(action='describe', params={'action': '<operation>'}) returns its arguments."
+    },
+    {
+      "beat": "start",
+      "source": "README.md",
+      "text": "Battle-Tested Resilience: Out-of-the-box credential authentication, connection polling, and request retry strategies."
+    },
+    {
+      "beat": "start",
+      "source": "README.md",
+      "text": "This MCP server supports dynamic toolset selection and visibility filtering at runtime."
+    }
+  ]
+}
