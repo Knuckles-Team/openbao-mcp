@@ -81,7 +81,7 @@ The following declarative FastMCP tools are registered and available to upstream
 | `openbao_mcp_ssh` | intent | Manage OpenBao SSH and SSH Helper operations. |
 | `openbao_mcp_sys` | intent | Manage OpenBao sys operations. |
 
-_6 intent tool(s) · 0 operation(s). Call an operation as `act(action='<operation>', params={...})` (`ask` for reads); `find(action='describe', params={'action': '<operation>'})` returns its arguments. An operation is enabled unless its `<DOMAIN>TOOL` toggle is set false. Auto-generated — do not edit._
+_6 intent tool(s) · 0 operation(s). Call an operation as `act(op='<operation>', params={...})` (`ask` for reads); `find(op='<operation>')` returns its arguments. An operation is enabled unless its `<DOMAIN>TOOL` toggle is set false. Auto-generated — do not edit._
 <!-- MCP-TOOLS-TABLE:END -->
 
 See [docs/overview.md](docs/overview.md) or [docs/concepts.md](docs/concepts.md) for deeper operational examples.
