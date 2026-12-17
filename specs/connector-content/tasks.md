@@ -17,3 +17,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T011 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010 OpenBao operator agent.
 - [ ] T012 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R011 OpenBao platform operator agent: the vault is initialized, unsealed, highly available and healthy.
 - [ ] T013 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012 OpenBao secrets steward agent.
+- [ ] T014 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R013 Every hand-written tool states its effect: read, write or destructive.
