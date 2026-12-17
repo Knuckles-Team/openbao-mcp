@@ -20,6 +20,38 @@ skill whose certification or tool-schema fingerprint does not match the
 installed package. Use the compact/intent-oriented tool surface for delegated
 agents; expose verbose per-operation tools only for compatibility or debugging.
 
+## Connection settings
+
+| Setting | Required | Meaning |
+|---|---|---|
+| `OPENBAO_URL` | yes | Address of the OpenBao server. `OPENBAO_MCP_BASE_URL` is read when it is empty. |
+| `OPENBAO_TOKEN` | yes, unless signing in with a user name | Token the connector acts with. |
+| `OPENBAO_NAMESPACE` | no | Namespace sent with every request. Empty means the root namespace. |
+| `OPENBAO_MCP_USERNAME` / `OPENBAO_MCP_PASSWORD` | no | User name and password sign-in instead of a token. |
+
+There is no localhost fallback: when neither `OPENBAO_URL` nor
+`OPENBAO_MCP_BASE_URL` is set, the connector refuses to build a client.
+
+## Tool visibility
+
+The operator can restrict which tools the server exposes, which keeps the
+model's context small. The server policy comes from the command line
+(`--tools` / `--toolsets`, `--disabled-tools` / `--disabled-toolsets`) or from the
+environment:
+
+- `MCP_ENABLED_TOOLS` and `MCP_DISABLED_TOOLS`: comma-separated tool names.
+- `MCP_ENABLED_TAGS` and `MCP_DISABLED_TAGS`: comma-separated tags.
+
+Over an HTTP transport a client may narrow, but never widen, that policy with
+query parameters (`?tools=a,b`, `?disabled_tools=`, `?tags=`, `?disabled_tags=`)
+or the headers `x-mcp-enabled-tools`, `x-mcp-disabled-tools`,
+`x-mcp-enabled-tags` and `x-mcp-disabled-tags`. Allow-lists intersect and
+deny-lists combine. A malformed filter, or a free-text `q=` filter, exposes
+nothing rather than everything.
+
+Separately, the `SECRETSTOOL`, `SYSTOOL`, `AUTHTOOL` and `SSHTOOL` settings
+(default `True`) turn whole tool groups on or off.
+
 ## Runtime values and secrets
 
 - Supply service endpoints, tenant identifiers, credentials, and model keys
