@@ -170,13 +170,18 @@
         "openbao_delete_secret",
         "openbao_enable_mount",
         "openbao_kv1_delete",
+        "openbao_kv1_put",
         "openbao_kv2_delete",
         "openbao_logical_delete",
+        "openbao_logical_unwrap",
         "openbao_logical_write",
         "openbao_logical_write_bytes",
+        "openbao_ssh_credential",
+        "openbao_ssh_sign_key",
         "openbao_sys_init",
         "openbao_sys_raft_join",
-        "openbao_sys_seal"
+        "openbao_sys_seal",
+        "openbao_sys_unseal"
       ],
       "never": [
         "Print, log or ingest a secret value, token or unseal shard anywhere except to the requester.",

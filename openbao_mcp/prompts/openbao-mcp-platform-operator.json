@@ -94,7 +94,8 @@
       "approval_required": [
         "openbao_sys_init",
         "openbao_sys_raft_join",
-        "openbao_sys_seal"
+        "openbao_sys_seal",
+        "openbao_sys_unseal"
       ],
       "never": [
         "Seal a healthy production vault without a stated incident.",

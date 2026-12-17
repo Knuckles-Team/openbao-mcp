@@ -86,7 +86,9 @@
     "guardrails": {
       "approval_required": [
         "openbao_auth_token_create",
-        "openbao_auth_token_revoke"
+        "openbao_auth_token_revoke",
+        "openbao_ssh_credential",
+        "openbao_ssh_sign_key"
       ],
       "never": [
         "Create a token with broader policies than requested.",

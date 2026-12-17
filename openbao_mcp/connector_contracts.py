@@ -664,5 +664,21 @@ ROLES: tuple[BusinessRole, ...] = (
 #: What each hand-written tool does: read, write (adds or edits, recoverable) or destructive
 #: (overwrites, deletes, sends, runs code or changes access); served as the tool's annotations.
 EFFECTS = {
+    "openbao_auth_login": "write",
+    "openbao_auth_mfa_login": "write",
+    "openbao_auth_mfa_validate": "write",
+    "openbao_auth_token_create": "destructive",
+    "openbao_auth_token_renew": "write",
     "openbao_ingest_mounts": "write",
+    "openbao_kv1_put": "destructive",
+    "openbao_kv2_patch": "write",
+    "openbao_kv2_put": "write",
+    "openbao_logical_unwrap": "destructive",
+    "openbao_logical_write": "destructive",
+    "openbao_logical_write_bytes": "destructive",
+    "openbao_ssh_credential": "destructive",
+    "openbao_ssh_sign_key": "destructive",
+    "openbao_sys_init": "destructive",
+    "openbao_sys_raft_join": "destructive",
+    "openbao_sys_unseal": "destructive",
 }
