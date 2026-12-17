@@ -19,3 +19,5 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 - [ ] T013 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012 OpenBao secrets steward agent.
 - [ ] T014 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R013 The connector declares what it provides to the core.
 - [ ] T015 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R014 Every hand-written tool states its effect: read, write or destructive.
+- [ ] T016 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015 Vault and secret-version state are typed states with typed refusals.
+- [ ] T017 [US1] CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015.1 A secret version is destroyed only with a bound approval (formal).
