@@ -21,3 +21,16 @@ def test_the_declaration_names_only_what_the_connector_serves() -> None:
         return {t.name: sorted(t.input_schema.get("properties", {})) for t in tools}
 
     assert declaration_problems(DECLARATION, anyio.run(served)) == ()
+
+
+def test_the_core_can_read_and_write_a_secret_through_the_declared_capabilities() -> (
+    None
+):
+    claims = {claim.id: claim for claim in DECLARATION.capabilities}
+    assert claims["secrets.get"].tool == "openbao_kv2_get"
+    assert claims["secrets.get"].arguments == {"key": "secret_path"}
+    assert claims["secrets.set"].tool == "openbao_kv2_put"
+    assert claims["secrets.set"].arguments == {
+        "key": "secret_path",
+        "value": "data.value",
+    }
