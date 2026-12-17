@@ -276,6 +276,10 @@ None. The constitution check passed.
 ## Production caller chain
 
 - `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001`: `openbao-mcp` in `pyproject.toml` runs `scion_sdk.cli:serve`, which builds the server from the `scion_sdk.connector` entry point `openbao_mcp:connector` (`openbao_mcp/__init__.py:77`); the SDK `Connector` then lists the packaged skills, ontology and prompts.
+- `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R009`: MCP `prompts/list` -> `openbao_mcp/prompts/openbao-mcp-access-administrator.json` served by the SDK from the package.
+- `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010`: MCP `prompts/list` -> `openbao_mcp/prompts/openbao-mcp-operator.json` served by the SDK from the package.
+- `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R011`: MCP `prompts/list` -> `openbao_mcp/prompts/openbao-mcp-platform-operator.json` served by the SDK from the package.
+- `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012`: MCP `prompts/list` -> `openbao_mcp/prompts/openbao-mcp-secrets-steward.json` served by the SDK from the package.
 
 ## Cross-repo seams
 

@@ -37,10 +37,18 @@ The fleet operator and the engine rely on this behaviour of `openbao-mcp`: `pypr
 - **FR-001**: Default content. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001`.
 - **FR-002**: The packaged ontology extends only the core ontology and redeclares no core term (`CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R004`).
 - **FR-003**: The revoke and delete tools are declared destructive (`CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005`).
+- **FR-004**: OpenBao access administrator agent. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R009`.
+- **FR-005**: OpenBao operator agent. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010`.
+- **FR-006**: OpenBao platform operator agent: the vault is initialized, unsealed, highly available and healthy. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R011`.
+- **FR-007**: OpenBao secrets steward agent. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012`.
 
 ## Success Criteria
 
 - **SC-001**: `resources/list` includes `skill://` and `ontology://`; `prompts/list` includes each packaged prompt. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001`.
+- **SC-002**: The prompt `openbao-mcp-access-administrator` is named by exactly one row that states its outcome, tools, changes, approvals and refusals. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R009`.
+- **SC-003**: The prompt `openbao-mcp-operator` is named by exactly one row that states its outcome, tools, changes, approvals and refusals. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010`.
+- **SC-004**: The prompt `openbao-mcp-platform-operator` is named by exactly one row that states its outcome, tools, changes, approvals and refusals. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R011`.
+- **SC-005**: The prompt `openbao-mcp-secrets-steward` is named by exactly one row that states its outcome, tools, changes, approvals and refusals. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012`.
 
 ## Cross-connector use cases
 
@@ -79,3 +87,7 @@ The OpenBao secret mount records join with the classes other fleet connectors se
 | FR-001 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001` | plan.md Production caller chain | T-001 | tests/test_default_content_surfaces.py::test_default_content_surfaces |
 | FR-002 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R004` | plan.md Production caller chain | T-004 | tests/test_ontology_extends_core.py::test_pack_declares_no_core_term |
 | FR-003 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005` | plan.md Production caller chain | T-005 | tests/test_destructive_declaration.py::test_destructive_tools_declare_the_destructive_hint |
+| FR-004 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R009` | [plan.md](plan.md) | T-006 | [test-spec.md](test-spec.md) |
+| FR-005 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010` | [plan.md](plan.md) | T-007 | [test-spec.md](test-spec.md) |
+| FR-006 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R011` | [plan.md](plan.md) | T-008 | [test-spec.md](test-spec.md) |
+| FR-007 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012` | [plan.md](plan.md) | T-009 | [test-spec.md](test-spec.md) |

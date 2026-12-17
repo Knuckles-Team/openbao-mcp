@@ -17,6 +17,10 @@ Run `uv run pytest tests` and `pre-commit run --all-files` from the repository r
 | T-003 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R003` | `tests/test_api_client.py` | The tool surface has no client plumbing. |
 | T-004 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R004` | `tests/test_ontology_extends_core.py::test_pack_declares_no_core_term` | The packaged Turtle redeclares no core class or property. |
 | T-005 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005` | `tests/test_destructive_declaration.py::test_destructive_tools_declare_the_destructive_hint` | The four revoke and delete tools carry the destructive hint. |
+| T-006 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R009` | `tests/test_agent_rows.py` | The prompt `openbao-mcp-access-administrator` has exactly one row and the row names only tools the prompt holds. |
+| T-007 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R010` | `tests/test_agent_rows.py` | The prompt `openbao-mcp-operator` has exactly one row and the row names only tools the prompt holds. |
+| T-008 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R011` | `tests/test_agent_rows.py` | The prompt `openbao-mcp-platform-operator` has exactly one row and the row names only tools the prompt holds. |
+| T-009 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R012` | `tests/test_agent_rows.py` | The prompt `openbao-mcp-secrets-steward` has exactly one row and the row names only tools the prompt holds. |
 
 ## Row test entries
 
