@@ -1,4 +1,4 @@
-"""Every hand-written tool states its effect (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R013)."""
+"""Every hand-written tool states its effect (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R014)."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ import sys
 import pytest
 from scion_sdk.mcp.declared_effects import declared_effects
 
-pytestmark = pytest.mark.spec("CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R013")
+pytestmark = pytest.mark.spec("CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R014")
 
 PACKAGE = "openbao_mcp"
 
