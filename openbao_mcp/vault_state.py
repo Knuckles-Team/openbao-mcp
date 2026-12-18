@@ -3,14 +3,12 @@
 The connector owns no lifecycle. It reads two closed sets the vault owns: the seal state of the
 server and the state of one KV v2 secret version. A tool that changes anything is refused with the
 state named while the vault is not unsealed, a version operation is checked against the version
-machine, and destroying a version needs an approval bound to its path and version. ``transition``
+machine, and destroying a version is an approval-gated tool: the SDK's serving gate redeems a proof bound to the call. ``transition``
 decides every version edge; the tables are in ``connector_contracts``.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 from collections.abc import Mapping
 from typing import Any
 
@@ -24,7 +22,6 @@ from openbao_mcp.connector_contracts import (
 )
 
 __all__ = [
-    "destroy_digest",
     "ensure_unsealed",
     "refusal",
     "transition",
@@ -115,24 +112,3 @@ def transition(
             message=f"a {state} version cannot take {event}",
         )
     return target
-
-
-def destroy_digest(mount_path: str, secret_path: str, version: int) -> str:
-    """The digest an approval of a destroy is bound to: the mount, the path and the version."""
-    canonical = json.dumps(
-        {
-            "mount": mount_path.strip("/"),
-            "path": secret_path.lstrip("/"),
-            "version": version,
-        },
-        sort_keys=True,
-        separators=(",", ":"),
-    )
-    return hashlib.sha256(canonical.encode()).hexdigest()
-
-
-def approved(approval: Mapping[str, Any] | None, digest: str) -> bool:
-    """Whether the approval names its approver and carries this destroy's digest."""
-    return bool(
-        approval and approval.get("approved_by") and approval.get("digest") == digest
-    )

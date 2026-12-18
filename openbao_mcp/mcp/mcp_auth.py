@@ -8,6 +8,7 @@ from pydantic import Field
 
 from openbao_mcp.auth import get_client
 from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
+from openbao_mcp.vault_state import ensure_unsealed
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
 CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
@@ -37,6 +38,8 @@ def register_auth_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Log in through an auth method mount and return the issued client token."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Auth().Login(None, _AuthMethod(mount, data))
 
     @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
@@ -54,6 +57,8 @@ def register_auth_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Start an MFA-protected login and return the MFA requirement or the token."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Auth().MFALogin(None, _AuthMethod(mount, data), *creds)
 
     @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
@@ -68,6 +73,8 @@ def register_auth_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Complete an MFA login with the passcodes and return the issued token."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Auth().MFAValidate(None, mfa_secret, payload)
 
     @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
@@ -79,6 +86,8 @@ def register_auth_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Create a child token. The token value appears only in this response."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Auth().Token().Create(opts)
 
     @mcp.tool(tags={"auth"}, annotations=READ_ONLY)
@@ -100,6 +109,8 @@ def register_auth_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Extend a renewable token's lease."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Auth().Token().Renew(token, increment)
 
     @mcp.tool(
@@ -118,4 +129,6 @@ def register_auth_tools(mcp: FastMCP):
         """Revoke a token and every child token and lease it created."""
         if not confirm:
             return CONFIRMATION_REQUIRED
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Auth().Token().RevokeTree(token)

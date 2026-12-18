@@ -32,7 +32,7 @@ Run `uv run pytest tests` and `pre-commit run --all-files` from the repository r
 - `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R013`: `tests/test_tool_effects.py::test_every_served_tool_states_read_only_destructive_or_an_effect` — builds the real server and asserts every tool states its effect.
 
 
-- `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015`: `tests/test_vault_state_machine.py` (one test per vault edge, every other vault pair, every version edge, every other version pair, the sealed and uninitialized refusal of each of the ten write tools, destroy without or with a wrong approval, undelete only from deleted, a destroyed version unreadable) and `tests/test_vault_state_ontology.py` (the state classes match the enums).
+- `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015`: `tests/test_vault_state_machine.py` (one test per vault edge, every other vault pair, every version edge, every other version pair, the sealed and uninitialized refusal of every served tool whose effect is not read (listed from the server, minus the named exemptions), the SDK gate redeeming only a proof bound to the destroy call, undelete only from deleted, a destroyed version unreadable) and `tests/test_vault_state_ontology.py` (the state classes match the enums).
 - `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015.1`: `tests/formal/test_destroy_needs_approval.py::test_no_destroy_without_a_bound_approval` (planned): the theorem checks against the current model content.
 
 ## Failure modes

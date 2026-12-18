@@ -8,6 +8,7 @@ from pydantic import Field
 
 from openbao_mcp.auth import get_client
 from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
+from openbao_mcp.vault_state import ensure_unsealed
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
 CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
@@ -74,6 +75,8 @@ def register_sys_tools(mcp: FastMCP):
         """Seal the OpenBao server. Every secret read fails until it is unsealed."""
         if not confirm:
             return CONFIRMATION_REQUIRED
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Sys().Seal()
 
     @mcp.tool(tags={"sys"}, annotations=CHANGES_STATE)

@@ -245,12 +245,12 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep(
                 "openbao_kv2_destroy",
-                params=("secret_path", "version", "approval"),
+                params=("secret_path", "version", "approval_ref"),
                 result=("result",),
                 refusals=(
                     Refusal(
-                        "SECRET_DESTROY_REQUIRES_APPROVAL",
-                        "no approval bound to this path and version",
+                        "approval_required",
+                        "no approval proof bound to this call",
                     ),
                     Refusal(
                         "SECRET_VERSION_STATE_ILLEGAL",
@@ -763,3 +763,17 @@ ROLES: tuple[BusinessRole, ...] = (
 EFFECTS = {
     "openbao_ingest_mounts": "write",
 }
+
+#: The tools whose effect is not read that are served without the seal check, each for a stated
+#: reason: init and unseal and raft join are how a vault leaves the uninitialized or sealed state
+#: (they cannot require the state they end), and the mount ingest writes only the knowledge graph
+#: and reads nothing of the vault's data. Every other tool that is not read-only refuses
+#: VAULT_SEALED or VAULT_UNINITIALIZED, and a test lists them from the served tools.
+SEAL_EXEMPT = frozenset(
+    {
+        "openbao_sys_init",
+        "openbao_sys_unseal",
+        "openbao_sys_raft_join",
+        "openbao_ingest_mounts",
+    }
+)

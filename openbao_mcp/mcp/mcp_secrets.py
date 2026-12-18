@@ -10,8 +10,6 @@ from openbao_mcp.auth import get_client
 from openbao_mcp.connector_contracts import SecretVersionState, VersionEvent
 from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
 from openbao_mcp.vault_state import (
-    approved,
-    destroy_digest,
     ensure_unsealed,
     refusal,
     transition,
@@ -194,6 +192,8 @@ def register_secrets_tools(mcp: FastMCP):
         ctx: Context | None = _CTX,
     ) -> Any:
         """Unwrap a response-wrapping token and return the wrapped secret once."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Logical().Unwrap(token)
 
     @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
@@ -298,25 +298,18 @@ def register_secrets_tools(mcp: FastMCP):
         version: int = Field(
             description="The one version to destroy; this cannot be undone."
         ),
-        approval: dict[str, Any] | None = Field(
+        approval_ref: str | None = Field(
             default=None,
             description=(
-                "The approval: approved_by and the digest of this mount, path and "
-                "version; without it nothing is destroyed."
+                "The owner approval proof bound to this call, redeemed once by the "
+                "serving gate before the tool runs; without it nothing is destroyed."
             ),
         ),
         mount_path: str = Field(default="secret", description="KV v2 mount."),
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
-        """Destroy one version of a KV v2 secret for good; needs an approval bound to it."""
-        digest = destroy_digest(mount_path, secret_path, version)
-        if not approved(approval, digest):
-            return refusal(
-                "SECRET_DESTROY_REQUIRES_APPROVAL",
-                digest=digest,
-                message="destroying a version is irreversible and needs an approval of this digest",
-            )
+        """Destroy one version of a KV v2 secret for good; the serving gate redeems the approval."""
         if (sealed := ensure_unsealed(client)) is not None:
             return sealed
         _found, state = version_state(client, mount_path, secret_path, version)

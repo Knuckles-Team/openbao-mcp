@@ -7,6 +7,7 @@ from fastmcp.dependencies import Depends
 from pydantic import Field
 
 from openbao_mcp.auth import get_client
+from openbao_mcp.vault_state import ensure_unsealed
 
 CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
 
@@ -27,6 +28,8 @@ def register_ssh_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Issue a one-time password or key credential from an SSH role."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.SSHWithMountPoint(mount_point).Credential(role, data)
 
     @mcp.tool(tags={"ssh"}, annotations=CHANGES_STATE)
@@ -42,6 +45,8 @@ def register_ssh_tools(mcp: FastMCP):
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Sign a public SSH key with the CA of a role and return the certificate."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.SSHWithMountPoint(mount_point).SignKey(role, data)
 
     @mcp.tool(tags={"ssh"}, annotations={"readOnlyHint": True})

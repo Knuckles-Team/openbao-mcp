@@ -15,6 +15,7 @@ import pytest
 from fastmcp import FastMCP
 
 from openbao_mcp.connector_contracts import (
+    SEAL_EXEMPT,
     VAULT_EDGES,
     VERSION_EDGES,
     SecretVersionState,
@@ -22,9 +23,11 @@ from openbao_mcp.connector_contracts import (
     VaultState,
     VersionEvent,
 )
+from openbao_mcp.mcp.mcp_auth import register_auth_tools
 from openbao_mcp.mcp.mcp_secrets import register_secrets_tools
+from openbao_mcp.mcp.mcp_ssh import register_ssh_tools
+from openbao_mcp.mcp.mcp_sys import register_sys_tools
 from openbao_mcp.vault_state import (
-    destroy_digest,
     transition,
     vault_state,
     vault_transition,
@@ -151,10 +154,20 @@ class _Vault:
         return _L()
 
 
-def _tool(name: str):
+def _server() -> FastMCP:
     mcp = FastMCP("t")
-    register_secrets_tools(mcp)
-    return asyncio.run(mcp.get_tool(name)).fn
+    for register in (
+        register_secrets_tools,
+        register_auth_tools,
+        register_sys_tools,
+        register_ssh_tools,
+    ):
+        register(mcp)
+    return mcp
+
+
+def _tool(name: str):
+    return asyncio.run(_server().get_tool(name)).fn
 
 
 def _call(name: str, vault: _Vault, **arguments: Any) -> Any:
@@ -192,7 +205,7 @@ WRITES: dict[str, dict[str, Any]] = {
     "openbao_kv2_patch": {"secret_path": "a", "new_data": {}},
     "openbao_kv2_delete": {"secret_path": "a", "confirm": True},
     "openbao_kv2_undelete": {"secret_path": "a", "versions": [1]},
-    "openbao_kv2_destroy": {"secret_path": "a", "version": 1, "approval": None},
+    "openbao_kv2_destroy": {"secret_path": "a", "version": 1},
     "openbao_kv1_put": {"secret_path": "a", "data": {}},
     "openbao_kv1_delete": {"secret_path": "a", "confirm": True},
 }
@@ -203,11 +216,6 @@ WRITES: dict[str, dict[str, Any]] = {
 def test_sealed_vault_refuses_every_write(tool: str, state: VaultState) -> None:
     vault = _Vault(state, v1=S.CURRENT)
     arguments = dict(WRITES[tool])
-    if tool == "openbao_kv2_destroy":
-        arguments["approval"] = {
-            "approved_by": "operator",
-            "digest": destroy_digest("secret", "a", 1),
-        }
     answer = _call(tool, vault, **arguments)
     code = "VAULT_SEALED" if state is VaultState.SEALED else "VAULT_UNINITIALIZED"
     assert answer["error"] == code and answer["state"] == str(state)
@@ -255,37 +263,90 @@ def test_a_deleted_version_is_refused_naming_its_state_and_a_current_one_is_read
     assert "data" in _call("openbao_kv2_get", vault, secret_path="a", version=2)
 
 
-def test_destroy_without_approval_is_refused() -> None:
-    vault = _Vault(v1=S.DELETED)
-    bare = _call(
-        "openbao_kv2_destroy", vault, secret_path="a", version=1, approval=None
+def test_destroy_is_an_approval_gated_tool_with_no_digest_of_its_own() -> None:
+    import openbao_mcp.vault_state as vault_state_module
+
+    tool = asyncio.run(_server().get_tool("openbao_kv2_destroy"))
+    assert tool.annotations.destructiveHint is True
+    assert "approval_ref" in tool.parameters["properties"]
+    assert "approval" not in tool.parameters["properties"]
+    assert not hasattr(vault_state_module, "destroy_digest")
+    assert not hasattr(vault_state_module, "approved")
+
+
+def test_the_serving_gate_redeems_a_proof_bound_to_this_destroy_call() -> None:
+    """The SDK's gate, not the connector, decides: a proof for another version or caller is refused."""
+    from datetime import UTC, datetime, timedelta
+
+    from scion_sdk.mcp.approval import (
+        ApprovalProof,
+        ApprovalRefused,
+        call_digest,
+        redeem,
+        set_approval_verifier,
     )
-    assert bare["error"] == "SECRET_DESTROY_REQUIRES_APPROVAL"
-    assert bare["digest"] == destroy_digest("secret", "a", 1)
-    other = {"approved_by": "op", "digest": destroy_digest("secret", "a", 2)}
-    wrong = _call(
-        "openbao_kv2_destroy", vault, secret_path="a", version=1, approval=other
-    )
-    assert wrong["error"] == "SECRET_DESTROY_REQUIRES_APPROVAL"
-    unnamed = {"digest": destroy_digest("secret", "a", 1)}
-    assert (
-        _call(
-            "openbao_kv2_destroy", vault, secret_path="a", version=1, approval=unnamed
-        )["error"]
-        == "SECRET_DESTROY_REQUIRES_APPROVAL"
-    )
-    assert vault.calls == [] and vault.versions[1] is S.DELETED
+
+    spent: set[str] = set()
+
+    class _Verifier:
+        async def verify(self, proof: ApprovalProof) -> bool:
+            return True
+
+        async def spend(self, approval_id: str) -> bool:
+            if approval_id in spent:
+                return False
+            spent.add(approval_id)
+            return True
+
+    arguments = {"secret_path": "a", "version": 1, "mount_path": "secret"}
+
+    def proof(args: dict[str, Any], caller: str = "owner") -> str:
+        return ApprovalProof(
+            approval_id=f"id-{len(spent)}-{args['version']}",
+            tool="openbao_kv2_destroy",
+            digest=call_digest("openbao_kv2_destroy", args),
+            caller=caller,
+            expires_at=datetime.now(UTC) + timedelta(minutes=5),
+            evidence="e",
+        ).model_dump_json()
+
+    async def redeem_for(reference: Any, args: dict[str, Any]) -> None:
+        await redeem(
+            reference,
+            tool="openbao_kv2_destroy",
+            arguments=args,
+            caller="owner",
+            now=datetime.now(UTC),
+        )
+
+    set_approval_verifier(_Verifier())
+    try:
+        with pytest.raises(ApprovalRefused) as missing:
+            asyncio.run(redeem_for(None, arguments))
+        assert missing.value.code == "approval_required"
+        other = proof({**arguments, "version": 2})
+        with pytest.raises(ApprovalRefused) as unbound:
+            asyncio.run(redeem_for(other, arguments))
+        assert unbound.value.code == "approval_unbound"
+        stranger = proof(arguments, caller="someone-else")
+        with pytest.raises(ApprovalRefused) as wrong_caller:
+            asyncio.run(redeem_for(stranger, arguments))
+        assert wrong_caller.value.code == "approval_unbound"
+        good = proof(arguments)
+        asyncio.run(redeem_for(good, arguments))
+        with pytest.raises(ApprovalRefused) as again:
+            asyncio.run(redeem_for(good, arguments))
+        assert again.value.code == "approval_spent"
+    finally:
+        set_approval_verifier(None)
 
 
 @pytest.mark.parametrize("start", [S.CURRENT, S.DELETED])
-def test_destroy_with_a_bound_approval_reaches_destroyed(start: S) -> None:
+def test_destroy_reaches_destroyed_once_the_gate_admitted_it(start: S) -> None:
     vault = _Vault(v1=start)
-    approval = {"approved_by": "op", "digest": destroy_digest("secret", "a", 1)}
-    _call("openbao_kv2_destroy", vault, secret_path="a", version=1, approval=approval)
+    _call("openbao_kv2_destroy", vault, secret_path="a", version=1)
     assert vault.versions[1] is S.DESTROYED and vault.calls == [("destroy", (1,))]
-    again = _call(
-        "openbao_kv2_destroy", vault, secret_path="a", version=1, approval=approval
-    )
+    again = _call("openbao_kv2_destroy", vault, secret_path="a", version=1)
     assert again["error"] == "SECRET_VERSION_STATE_ILLEGAL"
 
 
@@ -326,3 +387,81 @@ def test_the_create_if_absent_write_sends_check_and_set_zero_to_the_store() -> N
     vault = _Vault()
     _call("openbao_kv2_put", vault, secret_path="a", data={"value": "v"}, cas=0)
     assert vault.calls == [("put", 0)]
+
+
+class _Anything:
+    """Stands for a vault client of any shape; every call is recorded and answers an empty dict."""
+
+    def __init__(self, vault: _Vault) -> None:
+        self._vault = vault
+
+    def Sys(self) -> _Sys:
+        return _Sys(self._vault)
+
+    def __getattr__(self, name: str) -> Any:
+        vault = self._vault
+
+        def _record(*args: Any, **kwargs: Any) -> Any:
+            vault.calls.append((name, None))
+            return _Anything(vault)
+
+        return _record
+
+
+def _filled(fn: Any) -> dict[str, Any]:
+    """Arguments for a served tool: its declared defaults, and a value of the right shape for each required one."""
+    import inspect
+
+    values: dict[str, Any] = {}
+    for name, parameter in inspect.signature(fn).parameters.items():
+        if name in {"client", "ctx"}:
+            continue
+        default = parameter.default
+        default = getattr(default, "default", default)
+        if default is not inspect.Parameter.empty and default is not Ellipsis:
+            if type(default).__name__ == "PydanticUndefinedType":
+                default = None
+            else:
+                values[name] = default
+                continue
+        annotation = str(parameter.annotation)
+        values[name] = (
+            True
+            if "bool" in annotation
+            else {}
+            if "dict" in annotation
+            else []
+            if "list" in annotation
+            else 1
+            if "int" in annotation
+            else "x"
+        )
+    if "confirm" in inspect.signature(fn).parameters:
+        values["confirm"] = True
+    return values
+
+
+def _changing_tools() -> list[str]:
+    tools = asyncio.run(_server().list_tools())
+    return sorted(
+        t.name for t in tools if not (t.annotations and t.annotations.readOnlyHint)
+    )
+
+
+def test_the_exempt_tools_are_served_tools_that_change_something() -> None:
+    assert SEAL_EXEMPT <= set(_changing_tools())
+
+
+@pytest.mark.parametrize("state", [VaultState.SEALED, VaultState.UNINITIALIZED])
+def test_every_changing_tool_of_the_server_is_refused_while_the_vault_is_not_unsealed(
+    state: VaultState,
+) -> None:
+    code = "VAULT_SEALED" if state is VaultState.SEALED else "VAULT_UNINITIALIZED"
+    checked = [name for name in _changing_tools() if name not in SEAL_EXEMPT]
+    assert len(checked) >= 20
+    for name in checked:
+        vault = _Vault(state, v1=S.CURRENT)
+        fn = _tool(name)
+        answer = asyncio.run(fn(client=_Anything(vault), ctx=None, **_filled(fn)))
+        assert isinstance(answer, dict) and answer.get("error") == code, name
+        assert vault.calls == [], name
