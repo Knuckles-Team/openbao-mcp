@@ -1,3 +1,5 @@
+from scion_sdk.mcp.destructive import destructive_operation
+
 from openbao_mcp.api.api_client_base import ApiClientBase
 
 
@@ -49,6 +51,11 @@ class Api(ApiClientBase):
             return mounts
         return _without_denied_mounts(mounts, denied)
 
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: enabling a mount changes the server state, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # write surface; R005 owns the destructive declaration.
+    @destructive_operation
     def enable_mount(self, mount: str, mount_type: str) -> dict:
         """Enable a secrets engine mount."""
         return self.request(

@@ -10,7 +10,6 @@ from openbao_mcp.auth import get_client
 from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
-CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True}
 
 
@@ -44,7 +43,14 @@ def register_sys_tools(mcp: FastMCP):
         """Report whether the OpenBao server is initialized."""
         return {"initialized": client.Sys().InitStatus()}
 
-    @mcp.tool(tags={"sys"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: initializing a server returns its root token and unseal
+    # shards, the owner-approval gate until scion-sdk 0.18.1. No other row
+    # names this surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"sys"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_sys_init(
         opts: dict[str, Any] = Field(
             description="Init request, e.g. secret_shares and secret_threshold."
@@ -76,7 +82,14 @@ def register_sys_tools(mcp: FastMCP):
             return CONFIRMATION_REQUIRED
         return client.Sys().Seal()
 
-    @mcp.tool(tags={"sys"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: unsealing writes server state from key shards, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"sys"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_sys_unseal(
         shard: str = Field(description="One unseal key shard."),
         client=Depends(get_client),
@@ -109,7 +122,15 @@ def register_sys_tools(mcp: FastMCP):
         """Read the high-availability node status."""
         return client.Sys().HAStatus()
 
-    @mcp.tool(tags={"sys"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: joining a raft cluster changes the server state and the
+    # join carries cluster CA or unseal settings, the owner-approval gate
+    # until scion-sdk 0.18.1. No other row names this surface; R005 owns
+    # the destructive declaration.
+    @mcp.tool(
+        tags={"sys"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_sys_raft_join(
         opts: dict[str, Any] = Field(
             description="Join request: leader_api_addr and the leader CA or unseal settings."
@@ -142,7 +163,14 @@ def register_sys_tools(mcp: FastMCP):
         """
         return {"mounts": mount_records(client.get_mounts())}
 
-    @mcp.tool(tags={"sys", "kg"})
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R007 — the served tool is a
+    # metadata-only read: it lists sys/mounts and sys/health metadata and
+    # ingests mount records only, never a secret value. R007 owns the
+    # mount-metadata read surface this tool reads from.
+    @mcp.tool(
+        tags={"sys", "kg"},
+        annotations={"readOnlyHint": True},
+    )
     async def openbao_ingest_mounts(
         client=Depends(get_client),
         ctx: Context | None = Field(default=None, description="MCP context"),
