@@ -5,7 +5,7 @@ Governing spec: [spec.md](spec.md).
 | Test ID | Requirement | Proving test | Expected observation |
 |---|---|---|---|
 | T-001 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001` | `tests/test_default_content_surfaces.py::test_default_content_surfaces` (planned) | `resources/list` includes `skill://` and `ontology://`; `prompts/list` includes each packaged prompt. |
-| T-R005.1 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1` | `tests/test_secret_read_gate.py::test_a_value_read_refuses_without_approval_and_masks_values_when_approved` (planned) | Value-bearing secret reads are approval-gated and redacted by default. |
+| T-R005.1 | `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1` | `tests/test_secret_read_gate.py::test_a_value_read_refuses_without_approval_and_masks_values_when_approved` | Value-bearing secret reads are approval-gated and redacted by default. |
 
 ## Negative and boundary cases
 

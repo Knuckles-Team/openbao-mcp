@@ -16,6 +16,8 @@ from typing import Any
 
 from scion_sdk.exceptions import RefusalError
 from scion_sdk.mcp.confirmation import ctx_confirm_destructive
+from scion_sdk.mcp.secret_redaction import REDACTED
+from scion_sdk.privacy import sanitize_tool_response
 
 CONFIRMATION_REQUIRED: dict[str, Any] = {
     "error": "confirmation_required",
@@ -34,6 +36,10 @@ PATH_EXISTS = "PATH_EXISTS"
 GENERATOR_INVALID = "GENERATOR_INVALID"
 #: The generated write is not approved (R001.2).
 WRITE_NOT_APPROVED = "WRITE_NOT_APPROVED"
+#: A value-bearing read was called without the approval (R005.1).
+SECRET_READ_NOT_APPROVED = "SECRET_READ_NOT_APPROVED"  # sanitizer:ignore - refusal code constant; the value is the code name, no secret material
+#: A reveal was asked without the approval of the call (R005.1).
+SECRET_REVEAL_NOT_APPROVED = "SECRET_REVEAL_NOT_APPROVED"  # sanitizer:ignore - refusal code constant; the value is the code name, no secret material
 
 #: The closed character set names a generator spec may name (R001.2).
 GENERATOR_CHARSETS: dict[str, str] = {
@@ -138,3 +144,128 @@ async def confirm_generated_write(ctx: Any, *, path: str, confirm: bool) -> str:
             "confirm=true after the person agrees",
         )
     return "explicit-confirm" if confirm is True else "mcp-confirmation"
+
+
+def is_kv_data_path(path: str) -> bool:
+    """True when the path is a KV data path — a path that returns secret values.
+
+    CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: one function serves the
+    registration gate and the generated read tools. A ``/v1/`` prefix is
+    stripped; the ``sys`` and ``auth`` trees never hold KV values; a
+    ``data`` segment marks a KV data path.
+    """
+    cleaned = str(path).strip()
+    if cleaned.startswith("/v1/"):
+        cleaned = cleaned[len("/v1/") :]
+    cleaned = cleaned.strip("/")
+    if not cleaned:
+        return False
+    segments = cleaned.split("/")
+    if segments[0] in ("sys", "auth"):
+        return False
+    return "data" in segments
+
+
+def _read_facts(response: Any) -> tuple[Any, dict[str, Any]]:
+    """The (version, values) of one KV read response, KV v1 or v2 shape.
+
+    KV v2 answers ``{"data": {"data": values, "metadata": {...}}}``; KV v1
+    answers ``{"data": values}``. A response without a data body holds no
+    values.
+    """
+    body = response.get("data") if isinstance(response, dict) else None
+    if not isinstance(body, dict):
+        return None, {}
+    inner = body.get("data")
+    if isinstance(inner, dict):
+        metadata = body.get("metadata") or {}
+        return metadata.get("current_version"), inner
+    return None, body
+
+
+def masked_secret_view(
+    path: str, version: Any, values: dict[str, Any]
+) -> dict[str, Any]:
+    """The approved-read view: key names and version, every value masked.
+
+    Every value is replaced by the SDK shared-redaction marker, and the
+    view passes through the fleet sanitizer so no other shape survives.
+    """
+    keys = {str(name): REDACTED for name in values}
+    return sanitize_tool_response({"path": path, "version": version, "keys": keys})
+
+
+def revealed_secret_view(
+    path: str, version: Any, values: dict[str, Any]
+) -> dict[str, Any]:
+    """The clear view, served only when the call named ``reveal`` and carried
+    the approval of this call."""
+    return {"path": path, "version": version, "values": dict(values)}
+
+
+async def confirm_secret_read(
+    ctx: Any, *, path: str, confirm: bool, reveal: bool
+) -> str:
+    """The approval of one value-bearing read; refuses the two ``SECRET_*`` codes.
+
+    The approval is the SDK confirmation: an explicit ``confirm=true`` on
+    this call, or the live MCP confirmation the caller answers. A call
+    without it sends nothing upstream and refuses. A reveal needs the
+    approval as well; a reveal asked without it refuses before anything is
+    sent. Returns the approver channel for the audit record.
+    """
+    if reveal is True and confirm is not True:
+        raise RefusalError(
+            SECRET_REVEAL_NOT_APPROVED,
+            f"reading {path!r} in clear needs reveal and the approval of this "
+            "call: pass confirm=true after the person agrees",
+        )
+    approved = await ctx_confirm_destructive(
+        ctx, f"read the secret values at {path}", explicit_confirm=confirm
+    )
+    if approved is not True:
+        raise RefusalError(
+            SECRET_READ_NOT_APPROVED,
+            f"reading the secret values at {path!r} is not approved: pass "
+            "confirm=true after the person agrees",
+        )
+    return "explicit-confirm" if confirm is True else "mcp-confirmation"
+
+
+def require_secret_read_approval(*, path: str, confirm: bool, reveal: bool) -> str:
+    """The same gate for the generated read method, which carries no MCP context.
+
+    Only the explicit ``confirm=true`` of this very call approves it; the
+    call without it sends nothing upstream and refuses. A reveal asked
+    without the approval refuses. Returns the approver channel.
+    """
+    if reveal is True and confirm is not True:
+        raise RefusalError(
+            SECRET_REVEAL_NOT_APPROVED,
+            f"reading {path!r} in clear needs reveal and the approval of this "
+            "call: pass confirm=true after the person agrees",
+        )
+    if confirm is not True:
+        raise RefusalError(
+            SECRET_READ_NOT_APPROVED,
+            f"reading the secret values at {path!r} is not approved: pass "
+            "confirm=true after the person agrees",
+        )
+    return "explicit-confirm"
+
+
+def serve_secret_read(
+    response: Any, *, path: str, reveal: bool, approver: str
+) -> dict[str, Any]:
+    """Audit one approved read and return its served view.
+
+    The audit record holds the path, the key names and the approver,
+    never a value; the view masks every value unless ``reveal`` is true.
+    """
+    version, values = _read_facts(response)
+    audit_secret_access(
+        event="secret_read", path=path, key_names=values, approver=approver
+    )
+    if reveal is True:
+        return revealed_secret_view(path, version, values)
+    return masked_secret_view(path, version, values)

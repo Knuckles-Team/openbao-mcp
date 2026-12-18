@@ -45,15 +45,34 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep(
                 "openbao_read_secret",
-                params=("mount", "path"),
+                params=("mount", "path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(Refusal("not_found", "the named object does not exist"),),
+                refusals=(
+                    Refusal("not_found", "the named object does not exist"),
+                    Refusal(
+                        "SECRET_READ_NOT_APPROVED",
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        "SECRET_REVEAL_NOT_APPROVED",
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_kv2_get",
-                params=("secret_path",),
+                params=("secret_path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(),
+                refusals=(
+                    Refusal(
+                        "SECRET_READ_NOT_APPROVED",
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        "SECRET_REVEAL_NOT_APPROVED",
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_kv2_metadata",
@@ -79,15 +98,33 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep(
                 "openbao_kv1_get",
-                params=("secret_path",),
+                params=("secret_path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(),
+                refusals=(
+                    Refusal(
+                        "SECRET_READ_NOT_APPROVED",
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        "SECRET_REVEAL_NOT_APPROVED",
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_logical_read",
-                params=("path",),
+                params=("path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(),
+                refusals=(
+                    Refusal(
+                        "SECRET_READ_NOT_APPROVED",
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        "SECRET_REVEAL_NOT_APPROVED",
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
         ),
     ),
@@ -158,9 +195,19 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep(
                 "openbao_read_secret",
-                params=("mount", "path"),
+                params=("mount", "path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(Refusal("not_found", "the named object does not exist"),),
+                refusals=(
+                    Refusal("not_found", "the named object does not exist"),
+                    Refusal(
+                        "SECRET_READ_NOT_APPROVED",
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        "SECRET_REVEAL_NOT_APPROVED",
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
         ),
     ),

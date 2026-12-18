@@ -16,7 +16,10 @@ from openbao_mcp.mcp._guard import (
     PATH_EXISTS,
     audit_secret_access,
     confirm_generated_write,
+    confirm_secret_read,
     generate_secret_values,
+    is_kv_data_path,
+    serve_secret_read,
 )
 from openbao_mcp.mcp.mcp_sys import mount_records
 
@@ -314,14 +317,45 @@ def _policy_capability_matrix(client: Any, path: str) -> dict[str, list[str]]:
 def register_secrets_tools(mcp: FastMCP):
     """Register the OpenBao logical and KV tools."""
 
-    @mcp.tool(tags={"logical"}, annotations=READ_ONLY)
+    @mcp.tool(
+        tags={"logical"},
+        annotations={"readOnlyHint": False, "destructiveHint": False},
+    )
     async def openbao_logical_read(
         path: str = Field(description="Full API path, for example secret/data/app."),
+        confirm: bool = Field(
+            default=False,
+            description=(
+                "Set true only after the person agrees to read the secret "
+                "values; the read is refused without it."
+            ),
+        ),
+        reveal: bool = Field(
+            default=False,
+            description=(
+                "Return the values in clear; the call must also carry the "
+                "approval (confirm=true)."
+            ),
+        ),
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
-        """Read any OpenBao API path through the logical client."""
-        return client.Logical().Read(path)
+        """Read any OpenBao API path; a value read needs the approval of this call.
+
+        CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the read is gated
+        unconditionally — it can reach a KV data path the path test cannot
+        recognise — and an approved read of a KV data path answers with the
+        key names and the version, every value masked by the shared
+        redaction, unless the call names ``reveal``. The annotation is
+        written inline: this read carries no read-only hint.
+        """
+        approver = await confirm_secret_read(
+            ctx, path=path, confirm=confirm, reveal=reveal
+        )
+        response = client.Logical().Read(path)
+        if not is_kv_data_path(path):
+            return response
+        return serve_secret_read(response, path=path, reveal=reveal, approver=approver)
 
     @mcp.tool(tags={"logical"}, annotations=CHANGES_STATE)
     async def openbao_logical_write(
@@ -378,16 +412,44 @@ def register_secrets_tools(mcp: FastMCP):
         """Unwrap a response-wrapping token and return the wrapped secret once."""
         return client.Logical().Unwrap(token)
 
-    @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": False},
+    )
     async def openbao_kv2_get(
         secret_path: str = Field(description="Secret path inside the mount."),
         mount_path: str = Field(default="secret", description="KV v2 mount."),
+        confirm: bool = Field(
+            default=False,
+            description=(
+                "Set true only after the person agrees to read the secret "
+                "values; the read is refused without it."
+            ),
+        ),
+        reveal: bool = Field(
+            default=False,
+            description=(
+                "Return the values in clear; the call must also carry the "
+                "approval (confirm=true)."
+            ),
+        ),
         namespace: str | None = _NAMESPACE_FIELD,
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
-        """Read the latest version of a KV v2 secret."""
-        return _scoped(client, namespace).KVv2(mount_path).Get(None, secret_path)
+        """Read the latest version of a KV v2 secret; values need the approval.
+
+        CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the read is gated — a
+        call without the approval sends nothing upstream — and an approved
+        read answers with the key names and the version, every value masked
+        by the shared redaction, unless the call names ``reveal``.
+        """
+        path = f"{mount_path.strip('/')}/data/{secret_path.lstrip('/')}"
+        approver = await confirm_secret_read(
+            ctx, path=path, confirm=confirm, reveal=reveal
+        )
+        response = _scoped(client, namespace).KVv2(mount_path).Get(None, secret_path)
+        return serve_secret_read(response, path=path, reveal=reveal, approver=approver)
 
     @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
     async def openbao_kv2_put(
@@ -523,15 +585,43 @@ def register_secrets_tools(mcp: FastMCP):
             cursor=cursor,
         )
 
-    @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": False},
+    )
     async def openbao_kv1_get(
         secret_path: str = Field(description="Secret path inside the mount."),
         mount_path: str = Field(default="secret", description="KV v1 mount."),
+        confirm: bool = Field(
+            default=False,
+            description=(
+                "Set true only after the person agrees to read the secret "
+                "values; the read is refused without it."
+            ),
+        ),
+        reveal: bool = Field(
+            default=False,
+            description=(
+                "Return the values in clear; the call must also carry the "
+                "approval (confirm=true)."
+            ),
+        ),
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
-        """Read a KV v1 secret."""
-        return client.KVv1(mount_path).Get(None, secret_path)
+        """Read a KV v1 secret; values need the approval of this call.
+
+        CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the read is gated — a
+        call without the approval sends nothing upstream — and an approved
+        read answers with the key names, every value masked by the shared
+        redaction, unless the call names ``reveal``.
+        """
+        path = f"{mount_path.strip('/')}/{secret_path.lstrip('/')}"
+        approver = await confirm_secret_read(
+            ctx, path=path, confirm=confirm, reveal=reveal
+        )
+        response = client.KVv1(mount_path).Get(None, secret_path)
+        return serve_secret_read(response, path=path, reveal=reveal, approver=approver)
 
     @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
     async def openbao_kv1_put(
