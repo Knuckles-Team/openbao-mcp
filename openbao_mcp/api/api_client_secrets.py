@@ -18,60 +18,20 @@ def _namespace_headers(namespace: str | None) -> dict[str, str] | None:
 
 
 class Api(ApiClientBase):
-    # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
-    # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
-    # the SDK serves this method as ``openbao_read_secret`` and the declaration
-    # makes the served tool ask for the confirmation before the call proceeds.
-    # The in-tool gate below stays the second layer and the read masked.
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
     @destructive_operation
-    def read_secret(
-        self,
-        mount: str,
-        path: str,
-        namespace: str | None = None,
-        *,
-        confirm: bool = False,
-        reveal: bool = False,
-    ) -> dict:
-        """Read a secret key-value path; the values need the approval of this call.
-
-        CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the SDK serves this
-        method as the ``openbao_read_secret`` tool, so the gate lives in
-        the method: a call without ``confirm=true`` sends nothing upstream
-        and refuses; an approved read answers with the key names and the
-        version, every value masked by the shared redaction, unless the
-        call names ``reveal`` (which needs the approval as well). The
-        audit record holds the path, the key names and the approver,
-        never a value.
-
-        The guard import sits inside the method: the ``mcp`` package
-        imports this layer through ``auth``, so a module-level import
-        here would close the cycle at package load.
-        """
-        from openbao_mcp.mcp._guard import (
-            require_secret_read_approval,
-            serve_secret_read,
-        )
-
-        api_path = f"{mount.strip('/')}/data/{path.lstrip('/')}"
-        approver = require_secret_read_approval(
-            path=api_path, confirm=confirm, reveal=reveal
-        )
-        response = self.request(
-            "GET",
-            f"/v1/{mount}/data/{path}",
-            headers=_namespace_headers(namespace),
-        )
-        return serve_secret_read(
-            response, path=api_path, reveal=reveal, approver=approver
-        )
-
     def write_secret(self, mount: str, path: str, secret_data: dict) -> dict:
         """Write a secret key-value path."""
         return self.request(
             "POST", f"/v1/{mount}/data/{path}", data={"data": secret_data}
         )
 
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this delete surface; R005 owns the destructive declaration.
+    @destructive_operation
     def delete_secret(self, mount: str, path: str) -> dict:
         """Delete a secret path."""
         return self.request("DELETE", f"/v1/{mount}/data/{path}")

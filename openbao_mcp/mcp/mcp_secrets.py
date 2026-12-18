@@ -21,7 +21,6 @@ from openbao_mcp.mcp._guard import (
 from openbao_mcp.mcp.mcp_sys import mount_records
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
-CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True}
 
 _CTX = Field(default=None, description="MCP context")
@@ -362,7 +361,13 @@ def register_secrets_tools(mcp: FastMCP):
             return response
         return serve_secret_read(response, path=path, reveal=reveal, approver=approver)
 
-    @mcp.tool(tags={"logical"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"logical"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_logical_write(
         path: str = Field(description="Full API path to write."),
         data: dict[str, Any] = Field(description="Request body."),
@@ -372,7 +377,13 @@ def register_secrets_tools(mcp: FastMCP):
         """Write a JSON body to any OpenBao API path."""
         return client.Logical().Write(path, data)
 
-    @mcp.tool(tags={"logical"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"logical"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_logical_write_bytes(
         path: str = Field(description="Full API path to write."),
         data_bytes: str = Field(description="Raw request body, UTF-8 text."),
@@ -408,7 +419,14 @@ def register_secrets_tools(mcp: FastMCP):
         """List the child keys under an OpenBao API path."""
         return _scoped(client, namespace).Logical().List(path)
 
-    @mcp.tool(tags={"logical"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: unwrap returns a secret value once, the owner-approval
+    # gate until scion-sdk 0.18.1. No other row names this surface; R005
+    # owns the destructive declaration.
+    @mcp.tool(
+        tags={"logical"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_logical_unwrap(
         token: str = Field(description="The single-use wrapping token."),
         client=Depends(get_client),
@@ -462,7 +480,13 @@ def register_secrets_tools(mcp: FastMCP):
         response = _scoped(client, namespace).KVv2(mount_path).Get(None, secret_path)
         return serve_secret_read(response, path=path, reveal=reveal, approver=approver)
 
-    @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_kv2_put(
         secret_path: str = Field(description="Secret path inside the mount."),
         data: dict[str, Any] = Field(description="The full secret data to store."),
@@ -473,7 +497,13 @@ def register_secrets_tools(mcp: FastMCP):
         """Write a new version of a KV v2 secret, replacing its data."""
         return client.KVv2(mount_path).Put(None, secret_path, data)
 
-    @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2 — the served
+    # tool is destructive: the generated write surface this row owns, the
+    # owner-approval gate until scion-sdk 0.18.1.
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_kv2_put_generated(
         secret_path: str = Field(
             description="New secret path inside the mount; an existing path is refused."
@@ -517,7 +547,13 @@ def register_secrets_tools(mcp: FastMCP):
             ctx=ctx,
         )
 
-    @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_kv2_patch(
         secret_path: str = Field(description="Secret path inside the mount."),
         new_data: dict[str, Any] = Field(description="Keys to merge into the secret."),
@@ -637,7 +673,13 @@ def register_secrets_tools(mcp: FastMCP):
         response = client.KVv1(mount_path).Get(None, secret_path)
         return serve_secret_read(response, path=path, reveal=reveal, approver=approver)
 
-    @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_kv1_put(
         secret_path: str = Field(description="Secret path inside the mount."),
         data: dict[str, Any] = Field(description="The secret data to store."),
@@ -662,3 +704,50 @@ def register_secrets_tools(mcp: FastMCP):
         if not confirm:
             return CONFIRMATION_REQUIRED
         return client.KVv1(mount_path).Delete(None, secret_path)
+
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1 — a value-bearing read:
+    # destructive is the owner-approval gate until scion-sdk 0.18.1. The tool
+    # is hand-registered, not generated from a client method: scion-sdk
+    # 0.17.1 serves a GET-derived tool read-only whatever the method declares.
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
+    async def openbao_read_secret(
+        mount: str = Field(description="Mount that holds the secret."),
+        path: str = Field(description="Secret path inside the mount."),
+        confirm: bool = Field(
+            default=False,
+            description=(
+                "Set true only after the person agrees to read the secret "
+                "values; the read is refused without it."
+            ),
+        ),
+        reveal: bool = Field(
+            default=False,
+            description=(
+                "Return the values in clear; the call must also carry the "
+                "approval (confirm=true)."
+            ),
+        ),
+        namespace: str | None = _NAMESPACE_FIELD,
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> Any:
+        """Read a secret key-value path; the values need the approval of this call.
+
+        CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the read is gated — a
+        call without the approval sends nothing upstream and refuses — and an
+        approved read answers with the key names and the version, every value
+        masked by the shared redaction, unless the call names ``reveal``. The
+        audit record holds the path, the key names and the approver, never a
+        value.
+        """
+        api_path = f"{mount.strip('/')}/data/{path.lstrip('/')}"
+        approver = await confirm_secret_read(
+            ctx, path=api_path, confirm=confirm, reveal=reveal
+        )
+        response = _scoped(client, namespace).Logical().Read(f"{mount}/data/{path}")
+        return serve_secret_read(
+            response, path=api_path, reveal=reveal, approver=approver
+        )

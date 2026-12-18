@@ -289,7 +289,11 @@ def test_tool_surface_serves_no_client_plumbing():
         for n, _ in inspect.getmembers(ToolSurfaceApi, inspect.isfunction)
         if not n.startswith("_")
     }
-    assert {"read_secret", "write_secret", "list_secrets", "get_health"} <= public
+    # read_secret is deliberately absent: the value-bearing read is
+    # hand-registered in openbao_mcp/mcp/mcp_secrets.py (a scion-sdk 0.17.1
+    # GET-derived tool would be served read-only), not derived from this
+    # surface (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1).
+    assert {"write_secret", "list_secrets", "get_health"} <= public
     plumbing = {
         "Token",
         "SetToken",
