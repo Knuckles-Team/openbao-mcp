@@ -7,6 +7,10 @@ against the served tools, prompts and skills (SCION-CONNECTOR-CONTROL-R916).
 # ruff: noqa: E501
 from __future__ import annotations
 
+from collections.abc import Mapping
+from enum import StrEnum
+from types import MappingProxyType
+
 from scion_sdk.surface_contracts import (
     BusinessRole,
     DataLocation,
@@ -14,6 +18,69 @@ from scion_sdk.surface_contracts import (
     SurfaceLink,
     ToolStep,
     ToolUseContract,
+)
+
+
+class VaultState(StrEnum):
+    """The seal state the vault reports (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015); read, never inferred."""
+
+    UNINITIALIZED = "uninitialized"
+    SEALED = "sealed"
+    UNSEALED = "unsealed"
+
+
+class VaultEvent(StrEnum):
+    INIT = "init"
+    UNSEAL = "unseal"
+    SEAL = "seal"
+
+
+#: The edges the vault itself takes; the connector projects the state and never fires one.
+VAULT_EDGES: Mapping[tuple[VaultState, VaultEvent], VaultState] = MappingProxyType(
+    {
+        (VaultState.UNINITIALIZED, VaultEvent.INIT): VaultState.SEALED,
+        (VaultState.SEALED, VaultEvent.UNSEAL): VaultState.UNSEALED,
+        (VaultState.UNSEALED, VaultEvent.SEAL): VaultState.SEALED,
+    }
+)
+
+
+class SecretVersionState(StrEnum):
+    """The state of one KV v2 secret version, read from the version metadata."""
+
+    CURRENT = "current"
+    DELETED = "deleted"
+    DESTROYED = "destroyed"
+
+
+class VersionEvent(StrEnum):
+    DELETE = "delete"
+    UNDELETE = "undelete"
+    DESTROY = "destroy"
+
+
+#: ``DESTROYED`` has no outgoing edge, and ``destroy`` needs an approval bound to path and version.
+VERSION_EDGES: Mapping[tuple[SecretVersionState, VersionEvent], SecretVersionState] = (
+    MappingProxyType(
+        {
+            (
+                SecretVersionState.CURRENT,
+                VersionEvent.DELETE,
+            ): SecretVersionState.DELETED,
+            (
+                SecretVersionState.DELETED,
+                VersionEvent.UNDELETE,
+            ): SecretVersionState.CURRENT,
+            (
+                SecretVersionState.CURRENT,
+                VersionEvent.DESTROY,
+            ): SecretVersionState.DESTROYED,
+            (
+                SecretVersionState.DELETED,
+                VersionEvent.DESTROY,
+            ): SecretVersionState.DESTROYED,
+        }
+    )
 )
 
 CONTRACTS: tuple[ToolUseContract, ...] = (
@@ -162,6 +229,34 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                         "confirmation_required",
                         "the destructive call omits confirm=true",
                     ),
+                ),
+            ),
+            ToolStep(
+                "openbao_kv2_undelete",
+                params=("secret_path", "versions"),
+                result=("result",),
+                refusals=(
+                    Refusal(
+                        "SECRET_VERSION_STATE_ILLEGAL",
+                        "a version is not deleted, so it cannot be restored",
+                    ),
+                    Refusal("VAULT_SEALED", "the vault is sealed"),
+                ),
+            ),
+            ToolStep(
+                "openbao_kv2_destroy",
+                params=("secret_path", "version", "approval"),
+                result=("result",),
+                refusals=(
+                    Refusal(
+                        "SECRET_DESTROY_REQUIRES_APPROVAL",
+                        "no approval bound to this path and version",
+                    ),
+                    Refusal(
+                        "SECRET_VERSION_STATE_ILLEGAL",
+                        "the version is already destroyed",
+                    ),
+                    Refusal("VAULT_SEALED", "the vault is sealed"),
                 ),
             ),
             ToolStep(
@@ -495,6 +590,8 @@ LINKS: tuple[SurfaceLink, ...] = (
             "openbao_list_secrets",
             "openbao_delete_secret",
             "openbao_kv2_delete",
+            "openbao_kv2_undelete",
+            "openbao_kv2_destroy",
             "openbao_kv1_delete",
             "openbao_logical_delete",
         ),

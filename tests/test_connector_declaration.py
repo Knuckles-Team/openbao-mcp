@@ -34,3 +34,11 @@ def test_the_core_can_read_and_write_a_secret_through_the_declared_capabilities(
         "key": "secret_path",
         "value": "data.value",
     }
+
+
+def test_the_core_can_create_a_secret_only_when_it_is_absent() -> None:
+    """``secrets.create`` is the put with check-and-set zero: the store refuses an existing key."""
+    claim = {c.id: c for c in DECLARATION.capabilities}["secrets.create"]
+    assert claim.tool == "openbao_kv2_put"
+    assert claim.fixed == {"cas": 0}
+    assert claim.arguments == {"key": "secret_path", "value": "data.value"}

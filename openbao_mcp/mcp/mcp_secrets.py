@@ -7,7 +7,16 @@ from fastmcp.dependencies import Depends
 from pydantic import Field
 
 from openbao_mcp.auth import get_client
+from openbao_mcp.connector_contracts import SecretVersionState, VersionEvent
 from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
+from openbao_mcp.vault_state import (
+    approved,
+    destroy_digest,
+    ensure_unsealed,
+    refusal,
+    transition,
+    version_state,
+)
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
 CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
@@ -104,6 +113,16 @@ def _policy_capability_matrix(client: Any, path: str) -> dict[str, list[str]]:
     return {str(policy): [path] for policy in policies}
 
 
+def _gone_version(
+    client: Any, mount_path: str, secret_path: str, version: int
+) -> dict[str, Any] | None:
+    """A refusal naming the state when ``version`` is deleted or destroyed, else ``None``."""
+    _found, state = version_state(client, mount_path, secret_path, version)
+    if state in (SecretVersionState.DELETED, SecretVersionState.DESTROYED):
+        return refusal("SECRET_VERSION_GONE", version=version, state=str(state))
+    return None
+
+
 def register_secrets_tools(mcp: FastMCP):
     """Register the OpenBao logical and KV tools."""
 
@@ -124,6 +143,8 @@ def register_secrets_tools(mcp: FastMCP):
         ctx: Context | None = _CTX,
     ) -> Any:
         """Write a JSON body to any OpenBao API path."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Logical().Write(path, data)
 
     @mcp.tool(tags={"logical"}, annotations=CHANGES_STATE)
@@ -134,6 +155,8 @@ def register_secrets_tools(mcp: FastMCP):
         ctx: Context | None = _CTX,
     ) -> Any:
         """Write a raw byte body to an OpenBao API path."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Logical().WriteBytes(path, data_bytes.encode("utf-8"))
 
     @mcp.tool(
@@ -150,6 +173,8 @@ def register_secrets_tools(mcp: FastMCP):
         """Delete an OpenBao API path."""
         if not confirm:
             return CONFIRMATION_REQUIRED
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.Logical().Delete(path)
 
     @mcp.tool(tags={"logical"}, annotations=READ_ONLY)
@@ -176,22 +201,41 @@ def register_secrets_tools(mcp: FastMCP):
         secret_path: str = Field(description="Secret path inside the mount."),
         mount_path: str = Field(default="secret", description="KV v2 mount."),
         namespace: str | None = _NAMESPACE_FIELD,
+        version: int | None = Field(
+            default=None,
+            description="A version to read; a deleted or destroyed one is refused naming its state.",
+        ),
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
-        """Read the latest version of a KV v2 secret."""
-        return _scoped(client, namespace).KVv2(mount_path).Get(None, secret_path)
+        """Read the latest version of a KV v2 secret, or one named version."""
+        scoped = _scoped(client, namespace)
+        if version is not None:
+            gone = _gone_version(scoped, mount_path, secret_path, version)
+            if gone is not None:
+                return gone
+            return scoped.KVv2(mount_path).GetVersion(None, secret_path, version)
+        return scoped.KVv2(mount_path).Get(None, secret_path)
 
     @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
     async def openbao_kv2_put(
         secret_path: str = Field(description="Secret path inside the mount."),
         data: dict[str, Any] = Field(description="The full secret data to store."),
         mount_path: str = Field(default="secret", description="KV v2 mount."),
+        cas: int | None = Field(
+            default=None,
+            description=(
+                "Check-and-set: the store accepts the write only when this is the "
+                "current version; 0 writes only a secret that does not exist yet."
+            ),
+        ),
         client=Depends(get_client),
         ctx: Context | None = _CTX,
     ) -> Any:
         """Write a new version of a KV v2 secret, replacing its data."""
-        return client.KVv2(mount_path).Put(None, secret_path, data)
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
+        return client.KVv2(mount_path).Put(None, secret_path, data, cas)
 
     @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
     async def openbao_kv2_patch(
@@ -202,6 +246,8 @@ def register_secrets_tools(mcp: FastMCP):
         ctx: Context | None = _CTX,
     ) -> Any:
         """Merge keys into a KV v2 secret and write a new version; other keys stay."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.KVv2(mount_path).Patch(None, secret_path, new_data)
 
     @mcp.tool(tags={"kv"}, annotations={"readOnlyHint": False, "destructiveHint": True})
@@ -217,7 +263,69 @@ def register_secrets_tools(mcp: FastMCP):
         """Soft-delete the latest version of a KV v2 secret."""
         if not confirm:
             return CONFIRMATION_REQUIRED
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
+        number, state = version_state(client, mount_path, secret_path)
+        if state is not None:
+            moved = transition(state, VersionEvent.DELETE)
+            if isinstance(moved, dict):
+                return {**moved, "version": number}
         return client.KVv2(mount_path).Delete(None, secret_path)
+
+    @mcp.tool(tags={"kv"}, annotations={"readOnlyHint": False, "destructiveHint": True})
+    async def openbao_kv2_undelete(
+        secret_path: str = Field(description="Secret path inside the mount."),
+        versions: list[int] = Field(description="The deleted versions to restore."),
+        mount_path: str = Field(default="secret", description="KV v2 mount."),
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> Any:
+        """Restore soft-deleted versions of a KV v2 secret; legal only from deleted."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
+        for number in versions:
+            _found, state = version_state(client, mount_path, secret_path, number)
+            if state is None:
+                return refusal("SECRET_VERSION_GONE", version=number, state="absent")
+            moved = transition(state, VersionEvent.UNDELETE)
+            if isinstance(moved, dict):
+                return {**moved, "version": number}
+        return client.KVv2(mount_path).Undelete(None, secret_path, versions)
+
+    @mcp.tool(tags={"kv"}, annotations={"readOnlyHint": False, "destructiveHint": True})
+    async def openbao_kv2_destroy(
+        secret_path: str = Field(description="Secret path inside the mount."),
+        version: int = Field(
+            description="The one version to destroy; this cannot be undone."
+        ),
+        approval: dict[str, Any] | None = Field(
+            default=None,
+            description=(
+                "The approval: approved_by and the digest of this mount, path and "
+                "version; without it nothing is destroyed."
+            ),
+        ),
+        mount_path: str = Field(default="secret", description="KV v2 mount."),
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> Any:
+        """Destroy one version of a KV v2 secret for good; needs an approval bound to it."""
+        digest = destroy_digest(mount_path, secret_path, version)
+        if not approved(approval, digest):
+            return refusal(
+                "SECRET_DESTROY_REQUIRES_APPROVAL",
+                digest=digest,
+                message="destroying a version is irreversible and needs an approval of this digest",
+            )
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
+        _found, state = version_state(client, mount_path, secret_path, version)
+        if state is None:
+            return refusal("SECRET_VERSION_GONE", version=version, state="absent")
+        moved = transition(state, VersionEvent.DESTROY)
+        if isinstance(moved, dict):
+            return {**moved, "version": version}
+        return client.KVv2(mount_path).Destroy(None, secret_path, [version])
 
     @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
     async def openbao_kv2_metadata(
@@ -255,6 +363,8 @@ def register_secrets_tools(mcp: FastMCP):
         ctx: Context | None = _CTX,
     ) -> Any:
         """Write a KV v1 secret, replacing its data."""
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.KVv1(mount_path).Put(None, secret_path, data)
 
     @mcp.tool(tags={"kv"}, annotations={"readOnlyHint": False, "destructiveHint": True})
@@ -270,4 +380,6 @@ def register_secrets_tools(mcp: FastMCP):
         """Delete a KV v1 secret permanently."""
         if not confirm:
             return CONFIRMATION_REQUIRED
+        if (sealed := ensure_unsealed(client)) is not None:
+            return sealed
         return client.KVv1(mount_path).Delete(None, secret_path)

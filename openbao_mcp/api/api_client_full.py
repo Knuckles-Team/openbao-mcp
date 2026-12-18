@@ -310,9 +310,15 @@ class KVv2:
         path = f"{self.mount_path}/metadata/{secret_path.lstrip('/')}"
         return self.client.request("PATCH", f"/v1/{path}", data=metadata)
 
-    def Put(self, ctx: Any, secret_path: str, data: dict) -> dict:
+    def Put(
+        self, ctx: Any, secret_path: str, data: dict, cas: int | None = None
+    ) -> dict:
+        """Write a version; ``cas`` makes it a check-and-set (``0``: only if absent)."""
         path = f"{self.mount_path}/data/{secret_path.lstrip('/')}"
-        return self.client.request("POST", f"/v1/{path}", data={"data": data})
+        body: dict[str, Any] = {"data": data}
+        if cas is not None:
+            body["options"] = {"cas": cas}
+        return self.client.request("POST", f"/v1/{path}", data=body)
 
     def PutMetadata(self, ctx: Any, secret_path: str, metadata: dict) -> dict:
         path = f"{self.mount_path}/metadata/{secret_path.lstrip('/')}"

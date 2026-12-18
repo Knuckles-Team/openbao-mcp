@@ -134,6 +134,12 @@ DECLARATION = ConnectorDeclaration(
             tool="openbao_kv2_get",
             arguments={"key": "secret_path"},
         ),
+        CapabilityClaim(
+            id="secrets.create",
+            tool="openbao_kv2_put",
+            arguments={"key": "secret_path", "value": "data.value"},
+            fixed={"cas": 0},
+        ),
         CapabilityClaim(id="secrets", tool="openbao_read_secret"),
     ),
     dashboard=DashboardCard(

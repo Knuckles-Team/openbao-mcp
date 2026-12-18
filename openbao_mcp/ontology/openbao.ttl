@@ -33,6 +33,27 @@
     rdfs:subClassOf core:Collection .
 
 
+# --- states projected from the vault (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R015) ---
+# The connector owns no lifecycle: these are the closed sets the vault owns, read, never inferred.
+
+:VaultState a owl:Class ;
+    rdfs:label "Vault State" ;
+    rdfs:comment "The seal state a vault reports: uninitialized, sealed or unsealed (read from the seal-status answer)." ;
+    rdfs:subClassOf core:State .
+
+:VaultUninitialized a owl:Class ; rdfs:subClassOf :VaultState ; core:storedForm "uninitialized" .
+:VaultSealed a owl:Class ; rdfs:subClassOf :VaultState ; core:storedForm "sealed" .
+:VaultUnsealed a owl:Class ; rdfs:subClassOf :VaultState ; core:storedForm "unsealed" .
+
+:SecretVersionState a owl:Class ;
+    rdfs:label "Secret Version State" ;
+    rdfs:comment "The state of one KV v2 secret version: current, deleted or destroyed (read from the version metadata). Destroyed has no outgoing transition." ;
+    rdfs:subClassOf core:State .
+
+:SecretVersionCurrent a owl:Class ; rdfs:subClassOf :SecretVersionState ; core:storedForm "current" .
+:SecretVersionDeleted a owl:Class ; rdfs:subClassOf :SecretVersionState ; core:storedForm "deleted" .
+:SecretVersionDestroyed a owl:Class ; rdfs:subClassOf :SecretVersionState, core:TerminalState ; core:storedForm "destroyed" .
+
 # --- links (owl:ObjectProperty) ---
 
 :mountedOn a owl:ObjectProperty ;

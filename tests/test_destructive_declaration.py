@@ -14,6 +14,8 @@ DESTRUCTIVE_TOOLS = {
     "openbao_auth_token_revoke": "mcp_auth.py",
     "openbao_kv1_delete": "mcp_secrets.py",
     "openbao_kv2_delete": "mcp_secrets.py",
+    "openbao_kv2_destroy": "mcp_secrets.py",
+    "openbao_kv2_undelete": "mcp_secrets.py",
     "openbao_logical_delete": "mcp_secrets.py",
 }
 
