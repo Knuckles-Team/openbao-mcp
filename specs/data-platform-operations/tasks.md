@@ -6,4 +6,4 @@ Each task line reads `- [ ] T001 [P] [US1] <ID>-R012.4 description`. Tasks run p
 
 - [ ] T001 [US1] CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001 Metadata-only operation.
 - [x] T003 [US1] CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1 List secret names and versions without values.
-- [ ] T004 [US1] CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2 Write a generated secret to a new path only.
+- [x] T004 [US1] CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2 Write a generated secret to a new path only.

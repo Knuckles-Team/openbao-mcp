@@ -112,6 +112,27 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 refusals=(),
             ),
             ToolStep(
+                "openbao_kv2_put_generated",
+                params=("secret_path", "generators", "confirm"),
+                result=("path", "version", "created"),
+                refusals=(
+                    Refusal(
+                        "WRITE_NOT_APPROVED",
+                        "the generated write is not approved",
+                    ),
+                    Refusal("INVALID_PATH", "the secret path is malformed"),
+                    Refusal("GENERATOR_INVALID", "a generator spec is out of range"),
+                    Refusal(
+                        "MOUNT_NOT_ALLOWED",
+                        "the mount is not a mounted KV v2 mount",
+                    ),
+                    Refusal(
+                        "PATH_EXISTS",
+                        "the path already exists; nothing is overwritten",
+                    ),
+                ),
+            ),
+            ToolStep(
                 "openbao_kv2_patch",
                 params=("secret_path", "new_data"),
                 result=("result",),
@@ -497,6 +518,7 @@ LINKS: tuple[SurfaceLink, ...] = (
         tools=(
             "openbao_write_secret",
             "openbao_kv2_put",
+            "openbao_kv2_put_generated",
             "openbao_kv2_patch",
             "openbao_kv1_put",
             "openbao_logical_write",

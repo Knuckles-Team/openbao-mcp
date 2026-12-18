@@ -13,6 +13,10 @@ from openbao_mcp.mcp._guard import (
     INVALID_PATH,
     MOUNT_NOT_ALLOWED,
     PAGE_TOO_LARGE,
+    PATH_EXISTS,
+    audit_secret_access,
+    confirm_generated_write,
+    generate_secret_values,
 )
 from openbao_mcp.mcp.mcp_sys import mount_records
 
@@ -197,6 +201,86 @@ def _dispatch_logical_action(
     return _metadata_view(scoped, response, secret_path, mount_path)
 
 
+#: The write actions the secrets surface dispatches. The set stays closed
+#: and separate from ``LOGICAL_ACTIONS``: a metadata-only surface never
+#: grows a write by accident, and a write never carries an action meant
+#: for the read-only actions. ``put_generated`` (R001.2) is the only one.
+WRITE_ACTIONS = frozenset({"put_generated"})
+
+
+async def _dispatch_generated_write(
+    client: Any,
+    *,
+    secret_path: str,
+    generators: dict[str, dict[str, Any]],
+    mount_path: str = "secret",
+    confirm: bool = False,
+    namespace: str | None = None,
+    ctx: Any = None,
+) -> dict[str, Any]:
+    """Write generated values at a new path only; a value never comes back.
+
+    CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2: the order is fixed —
+    the approval first (``WRITE_NOT_APPROVED`` before anything upstream),
+    then the local path and generator validation, then the mount check,
+    then an existence check whose ``404`` is the only sign of absence
+    (metadata of a deleted version counts as present), then the write
+    through check-and-set (``cas`` 0, so the server refuses an existing
+    secret). The reply is the closed key set path, version and created
+    time; the audit record holds the path and the key names, never a
+    value, and the generated values are cleared once stored.
+    """
+    approver = await confirm_generated_write(ctx, path=secret_path, confirm=confirm)
+    cleaned = _clean_prefix(secret_path)
+    if not cleaned:
+        raise RefusalError(INVALID_PATH, "the secret path must name a key")
+    values = generate_secret_values(generators)
+    key_names = sorted(values)
+    scoped = _scoped(client, namespace)
+    _require_kv_v2_mount(scoped, mount_path)
+    try:
+        scoped.KVv2(mount_path).GetMetadata(None, cleaned)
+    except Exception as exc:
+        # Only the 404 of the metadata lookup means the path is absent;
+        # every other failure re-raises and the write never happens.
+        if "API error: 404" not in str(exc):
+            raise
+    else:
+        raise RefusalError(
+            PATH_EXISTS,
+            f"{cleaned!r} already exists in the mount; the generated write "
+            "creates a new path only and never overwrites",
+        )
+    written = scoped.KVv2(mount_path).Put(None, cleaned, values, options={"cas": 0})
+    audit_secret_access(
+        event="put_generated",
+        path=f"{mount_path.strip('/')}/data/{cleaned}",
+        key_names=key_names,
+        approver=approver,
+    )
+    values.clear()
+    body = (written.get("data") or {}) if isinstance(written, dict) else {}
+    return {
+        "path": f"{mount_path.strip('/')}/data/{cleaned}",
+        "version": body.get("version") or body.get("created_version") or 1,
+        "created": body.get("created_time"),
+    }
+
+
+def _dispatch_write_action(
+    client: Any,
+    action: str,
+    **kwargs: Any,
+) -> Any:
+    """Route one write action; every action outside ``WRITE_ACTIONS`` is refused."""
+    if action not in WRITE_ACTIONS:
+        raise ValueError(
+            f"unknown write action {action!r}: the secrets surface "
+            "dispatches only the generated write"
+        )
+    return _dispatch_generated_write(client, **kwargs)
+
+
 def _metadata_view(
     client: Any, response: dict[str, Any], secret_path: str, mount_path: str
 ) -> dict[str, Any]:
@@ -315,6 +399,50 @@ def register_secrets_tools(mcp: FastMCP):
     ) -> Any:
         """Write a new version of a KV v2 secret, replacing its data."""
         return client.KVv2(mount_path).Put(None, secret_path, data)
+
+    @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
+    async def openbao_kv2_put_generated(
+        secret_path: str = Field(
+            description="New secret path inside the mount; an existing path is refused."
+        ),
+        generators: dict[str, dict[str, Any]] = Field(
+            description=(
+                'One generator spec per key: {"length": 24-128, "charset": '
+                '"alnum" | "hex" | "base64url"}. Values are generated from the '
+                "operating-system random source and never returned or logged."
+            )
+        ),
+        mount_path: str = Field(default="secret", description="KV v2 mount."),
+        confirm: bool = Field(
+            default=False,
+            description=(
+                "Set true only after the person agrees to write the generated "
+                "secret; the write is refused without it."
+            ),
+        ),
+        namespace: str | None = _NAMESPACE_FIELD,
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> Any:
+        """Generate a secret at a new path only; never overwrite, never return a value.
+
+        CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2: the values are
+        generated from the operating-system random source, written with
+        check-and-set (``cas`` 0, so the server refuses an existing secret),
+        and the reply carries the path, the version and the created time
+        only. The audit record holds the path and the key names, never a
+        value.
+        """
+        return await _dispatch_write_action(
+            client,
+            "put_generated",
+            secret_path=secret_path,
+            generators=generators,
+            mount_path=mount_path,
+            confirm=confirm,
+            namespace=namespace,
+            ctx=ctx,
+        )
 
     @mcp.tool(tags={"kv"}, annotations=CHANGES_STATE)
     async def openbao_kv2_patch(

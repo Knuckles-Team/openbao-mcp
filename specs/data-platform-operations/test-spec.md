@@ -6,7 +6,7 @@ Governing spec: [spec.md](spec.md).
 |---|---|---|---|
 | T-001 | `CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001` | `tests/test_metadata_only_operation.py::test_metadata_response_has_no_value_data_or_token_key` (planned) | response schema test asserts no value, data or token key at any depth. |
 | T-R001.1 | `CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1` | `tests/test_metadata_only_operation.py::test_list_metadata_returns_names_and_versions_and_no_value` | List secret names and versions without values. |
-| T-R001.2 | `CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2` | `tests/test_put_generated.py::test_existing_path_is_refused_and_the_reply_and_logs_hold_no_value` (planned) | Write a generated secret to a new path only. |
+| T-R001.2 | `CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2` | `tests/test_put_generated.py::test_existing_path_is_refused_and_the_reply_and_logs_hold_no_value` | Write a generated secret to a new path only. |
 
 ## Negative and boundary cases
 
