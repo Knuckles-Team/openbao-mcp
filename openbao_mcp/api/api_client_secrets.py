@@ -1,3 +1,5 @@
+from scion_sdk.mcp.destructive import destructive_operation
+
 from openbao_mcp.api.api_client_base import ApiClientBase
 
 
@@ -16,6 +18,12 @@ def _namespace_headers(namespace: str | None) -> dict[str, str] | None:
 
 
 class Api(ApiClientBase):
+    # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
+    # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
+    # the SDK serves this method as ``openbao_read_secret`` and the declaration
+    # makes the served tool ask for the confirmation before the call proceeds.
+    # The in-tool gate below stays the second layer and the read masked.
+    @destructive_operation
     def read_secret(
         self,
         mount: str,

@@ -16,6 +16,8 @@ from scion_sdk.surface_contracts import (
     ToolUseContract,
 )
 
+from openbao_mcp.mcp._guard import RefusalCode
+
 CONTRACTS: tuple[ToolUseContract, ...] = (
     ToolUseContract(
         "find-a-secret",
@@ -50,11 +52,11 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 refusals=(
                     Refusal("not_found", "the named object does not exist"),
                     Refusal(
-                        "SECRET_READ_NOT_APPROVED",
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
                         "the value read is not approved",
                     ),
                     Refusal(
-                        "SECRET_REVEAL_NOT_APPROVED",
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
                         "the reveal is not approved",
                     ),
                 ),
@@ -65,11 +67,11 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 result=("result",),
                 refusals=(
                     Refusal(
-                        "SECRET_READ_NOT_APPROVED",
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
                         "the value read is not approved",
                     ),
                     Refusal(
-                        "SECRET_REVEAL_NOT_APPROVED",
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
                         "the reveal is not approved",
                     ),
                 ),
@@ -86,12 +88,15 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 result=("names", "next_cursor"),
                 refusals=(
                     Refusal(
-                        "MOUNT_NOT_ALLOWED",
+                        RefusalCode.MOUNT_NOT_ALLOWED,
                         "the mount is not a mounted KV v2 mount",
                     ),
-                    Refusal("INVALID_PATH", "the path prefix or cursor is malformed"),
                     Refusal(
-                        "PAGE_TOO_LARGE",
+                        RefusalCode.INVALID_PATH,
+                        "the path prefix or cursor is malformed",
+                    ),
+                    Refusal(
+                        RefusalCode.PAGE_TOO_LARGE,
                         "the page size is outside the allowed bound",
                     ),
                 ),
@@ -102,11 +107,11 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 result=("result",),
                 refusals=(
                     Refusal(
-                        "SECRET_READ_NOT_APPROVED",
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
                         "the value read is not approved",
                     ),
                     Refusal(
-                        "SECRET_REVEAL_NOT_APPROVED",
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
                         "the reveal is not approved",
                     ),
                 ),
@@ -117,11 +122,11 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 result=("result",),
                 refusals=(
                     Refusal(
-                        "SECRET_READ_NOT_APPROVED",
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
                         "the value read is not approved",
                     ),
                     Refusal(
-                        "SECRET_REVEAL_NOT_APPROVED",
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
                         "the reveal is not approved",
                     ),
                 ),
@@ -154,17 +159,20 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 result=("path", "version", "created"),
                 refusals=(
                     Refusal(
-                        "WRITE_NOT_APPROVED",
+                        RefusalCode.WRITE_NOT_APPROVED,
                         "the generated write is not approved",
                     ),
-                    Refusal("INVALID_PATH", "the secret path is malformed"),
-                    Refusal("GENERATOR_INVALID", "a generator spec is out of range"),
+                    Refusal(RefusalCode.INVALID_PATH, "the secret path is malformed"),
                     Refusal(
-                        "MOUNT_NOT_ALLOWED",
+                        RefusalCode.GENERATOR_INVALID,
+                        "a generator spec is out of range",
+                    ),
+                    Refusal(
+                        RefusalCode.MOUNT_NOT_ALLOWED,
                         "the mount is not a mounted KV v2 mount",
                     ),
                     Refusal(
-                        "PATH_EXISTS",
+                        RefusalCode.PATH_EXISTS,
                         "the path already exists; nothing is overwritten",
                     ),
                 ),
@@ -200,11 +208,11 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 refusals=(
                     Refusal("not_found", "the named object does not exist"),
                     Refusal(
-                        "SECRET_READ_NOT_APPROVED",
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
                         "the value read is not approved",
                     ),
                     Refusal(
-                        "SECRET_REVEAL_NOT_APPROVED",
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
                         "the reveal is not approved",
                     ),
                 ),

@@ -1,17 +1,18 @@
 """Confirmation guard shared by the destructive typed tools.
 
-The typed refusal codes of the secrets surface live here too: one module
-names every refusal the served tools can raise, so the tool-use contract
-and the proving tests read the same vocabulary. The generated-secret
-generator and the audit record of a secret access live here as well —
-one function generates, one record audits, and neither ever holds a
-value beyond the write that stores it.
+The typed refusal codes of the secrets surface live here too: one class
+(:class:`RefusalCode`) names every refusal the served tools can raise, so
+the tool-use contract and the proving tests read the same vocabulary. The
+generated-secret generator and the audit record of a secret access live
+here as well — one function generates, one record audits, and neither ever
+holds a value beyond the write that stores it.
 """
 
 import logging
 import secrets
 import string
 from collections.abc import Iterable, Mapping
+from enum import StrEnum, auto
 from typing import Any
 
 from scion_sdk.exceptions import RefusalError
@@ -24,22 +25,36 @@ CONFIRMATION_REQUIRED: dict[str, Any] = {
     "message": "This call is destructive. Pass confirm=true after the person agrees.",
 }
 
-#: The mount named by a call is not a mounted KV v2 mount (R001.1, R001.2).
-MOUNT_NOT_ALLOWED = "MOUNT_NOT_ALLOWED"
-#: A path input (prefix, secret path or cursor) is malformed (R001.1, R001.2).
-INVALID_PATH = "INVALID_PATH"
-#: The page size of a bounded list is outside the allowed bound (R001.1).
-PAGE_TOO_LARGE = "PAGE_TOO_LARGE"
-#: The generated secret's path already exists; nothing is overwritten (R001.2).
-PATH_EXISTS = "PATH_EXISTS"
-#: A generator spec is outside the closed set (R001.2).
-GENERATOR_INVALID = "GENERATOR_INVALID"
-#: The generated write is not approved (R001.2).
-WRITE_NOT_APPROVED = "WRITE_NOT_APPROVED"
-#: A value-bearing read was called without the approval (R005.1).
-SECRET_READ_NOT_APPROVED = "SECRET_READ_NOT_APPROVED"  # sanitizer:ignore - refusal code constant; the value is the code name, no secret material
-#: A reveal was asked without the approval of the call (R005.1).
-SECRET_REVEAL_NOT_APPROVED = "SECRET_REVEAL_NOT_APPROVED"  # sanitizer:ignore - refusal code constant; the value is the code name, no secret material
+
+class RefusalCode(StrEnum):
+    """Every refusal code the served tools raise — one vocabulary.
+
+    The wire value of a code is its member name: ``auto()`` would yield the
+    lower-case name, so :func:`_generate_next_value_` returns the name
+    unchanged and the served wire stays byte-identical to the string codes
+    these members replace.
+    """
+
+    def _generate_next_value_(name, start, count, last_values):
+        return name
+
+    #: The mount named by a call is not a mounted KV v2 mount (R001.1, R001.2).
+    MOUNT_NOT_ALLOWED = auto()
+    #: A path input (prefix, secret path or cursor) is malformed (R001.1, R001.2).
+    INVALID_PATH = auto()
+    #: The page size of a bounded list is outside the allowed bound (R001.1).
+    PAGE_TOO_LARGE = auto()
+    #: The generated secret's path already exists; nothing is overwritten (R001.2).
+    PATH_EXISTS = auto()
+    #: A generator spec is outside the closed set (R001.2).
+    GENERATOR_INVALID = auto()
+    #: The generated write is not approved (R001.2).
+    WRITE_NOT_APPROVED = auto()
+    #: A value-bearing read was called without the approval (R005.1).
+    SECRET_READ_NOT_APPROVED = auto()
+    #: A reveal was asked without the approval of the call (R005.1).
+    SECRET_REVEAL_NOT_APPROVED = auto()
+
 
 #: The closed character set names a generator spec may name (R001.2).
 GENERATOR_CHARSETS: dict[str, str] = {
@@ -90,15 +105,18 @@ def generate_secret_values(
     """
     if not generators:
         raise RefusalError(
-            GENERATOR_INVALID, "name at least one key with its generator spec"
+            RefusalCode.GENERATOR_INVALID,
+            "name at least one key with its generator spec",
         )
     specs: list[tuple[str, str, int]] = []
     for key, spec in generators.items():
         if not isinstance(key, str) or not key.strip():
-            raise RefusalError(GENERATOR_INVALID, "every key must be a non-empty name")
+            raise RefusalError(
+                RefusalCode.GENERATOR_INVALID, "every key must be a non-empty name"
+            )
         if not isinstance(spec, Mapping):
             raise RefusalError(
-                GENERATOR_INVALID, f"the spec of {key!r} must be an object"
+                RefusalCode.GENERATOR_INVALID, f"the spec of {key!r} must be an object"
             )
         length = spec.get("length")
         if (
@@ -107,14 +125,14 @@ def generate_secret_values(
             or not _GENERATOR_MIN_LENGTH <= length <= _GENERATOR_MAX_LENGTH
         ):
             raise RefusalError(
-                GENERATOR_INVALID,
+                RefusalCode.GENERATOR_INVALID,
                 f"the length of {key!r} must be an integer from "
                 f"{_GENERATOR_MIN_LENGTH} to {_GENERATOR_MAX_LENGTH}",
             )
         charset = spec.get("charset")
         if charset not in GENERATOR_CHARSETS:
             raise RefusalError(
-                GENERATOR_INVALID,
+                RefusalCode.GENERATOR_INVALID,
                 "the charset of "
                 f"{key!r} must be one of {', '.join(sorted(GENERATOR_CHARSETS))}",
             )
@@ -139,7 +157,7 @@ async def confirm_generated_write(ctx: Any, *, path: str, confirm: bool) -> str:
     )
     if approved is not True:
         raise RefusalError(
-            WRITE_NOT_APPROVED,
+            RefusalCode.WRITE_NOT_APPROVED,
             f"writing a generated secret at {path!r} is not approved: pass "
             "confirm=true after the person agrees",
         )
@@ -216,7 +234,7 @@ async def confirm_secret_read(
     """
     if reveal is True and confirm is not True:
         raise RefusalError(
-            SECRET_REVEAL_NOT_APPROVED,
+            RefusalCode.SECRET_REVEAL_NOT_APPROVED,
             f"reading {path!r} in clear needs reveal and the approval of this "
             "call: pass confirm=true after the person agrees",
         )
@@ -225,7 +243,7 @@ async def confirm_secret_read(
     )
     if approved is not True:
         raise RefusalError(
-            SECRET_READ_NOT_APPROVED,
+            RefusalCode.SECRET_READ_NOT_APPROVED,
             f"reading the secret values at {path!r} is not approved: pass "
             "confirm=true after the person agrees",
         )
@@ -241,13 +259,13 @@ def require_secret_read_approval(*, path: str, confirm: bool, reveal: bool) -> s
     """
     if reveal is True and confirm is not True:
         raise RefusalError(
-            SECRET_REVEAL_NOT_APPROVED,
+            RefusalCode.SECRET_REVEAL_NOT_APPROVED,
             f"reading {path!r} in clear needs reveal and the approval of this "
             "call: pass confirm=true after the person agrees",
         )
     if confirm is not True:
         raise RefusalError(
-            SECRET_READ_NOT_APPROVED,
+            RefusalCode.SECRET_READ_NOT_APPROVED,
             f"reading the secret values at {path!r} is not approved: pass "
             "confirm=true after the person agrees",
         )

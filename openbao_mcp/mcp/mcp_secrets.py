@@ -10,10 +10,7 @@ from scion_sdk.exceptions import RefusalError
 from openbao_mcp.auth import get_client
 from openbao_mcp.mcp._guard import (
     CONFIRMATION_REQUIRED,
-    INVALID_PATH,
-    MOUNT_NOT_ALLOWED,
-    PAGE_TOO_LARGE,
-    PATH_EXISTS,
+    RefusalCode,
     audit_secret_access,
     confirm_generated_write,
     confirm_secret_read,
@@ -71,7 +68,7 @@ def _clean_prefix(prefix: str) -> str:
     cleaned = prefix.strip().strip("/")
     if ".." in cleaned.split("/"):
         raise RefusalError(
-            INVALID_PATH, "the path prefix must not contain '..' segments"
+            RefusalCode.INVALID_PATH, "the path prefix must not contain '..' segments"
         )
     return cleaned
 
@@ -91,10 +88,12 @@ def _require_kv_v2_mount(client: Any, mount_path: str) -> None:
                 if record.get("type") == "kv" and str(options.get("version")) == "2":
                     return
                 raise RefusalError(
-                    MOUNT_NOT_ALLOWED, f"the mount {mount!r} is not a KV v2 mount"
+                    RefusalCode.MOUNT_NOT_ALLOWED,
+                    f"the mount {mount!r} is not a KV v2 mount",
                 )
     raise RefusalError(
-        MOUNT_NOT_ALLOWED, f"the mount {mount!r} is not a mounted KV v2 mount"
+        RefusalCode.MOUNT_NOT_ALLOWED,
+        f"the mount {mount!r} is not a mounted KV v2 mount",
     )
 
 
@@ -130,7 +129,7 @@ def _list_metadata_view(
         or not 1 <= page_size <= _MAX_PAGE_SIZE
     ):
         raise RefusalError(
-            PAGE_TOO_LARGE,
+            RefusalCode.PAGE_TOO_LARGE,
             f"page_size must be an integer from 1 to {_MAX_PAGE_SIZE}",
         )
     offset = 0
@@ -139,10 +138,13 @@ def _list_metadata_view(
             offset = int(cursor.strip())
         except ValueError:
             raise RefusalError(
-                INVALID_PATH, "the cursor must be the offset of an earlier page"
+                RefusalCode.INVALID_PATH,
+                "the cursor must be the offset of an earlier page",
             ) from None
         if offset < 0:
-            raise RefusalError(INVALID_PATH, "the cursor must not be negative")
+            raise RefusalError(
+                RefusalCode.INVALID_PATH, "the cursor must not be negative"
+            )
     _require_kv_v2_mount(client, mount_path)
     listed = client.Logical().List(f"{mount_path.strip('/')}/metadata/{cleaned}")
     keys = sorted(
@@ -236,7 +238,7 @@ async def _dispatch_generated_write(
     approver = await confirm_generated_write(ctx, path=secret_path, confirm=confirm)
     cleaned = _clean_prefix(secret_path)
     if not cleaned:
-        raise RefusalError(INVALID_PATH, "the secret path must name a key")
+        raise RefusalError(RefusalCode.INVALID_PATH, "the secret path must name a key")
     values = generate_secret_values(generators)
     key_names = sorted(values)
     scoped = _scoped(client, namespace)
@@ -250,7 +252,7 @@ async def _dispatch_generated_write(
             raise
     else:
         raise RefusalError(
-            PATH_EXISTS,
+            RefusalCode.PATH_EXISTS,
             f"{cleaned!r} already exists in the mount; the generated write "
             "creates a new path only and never overwrites",
         )
@@ -317,9 +319,12 @@ def _policy_capability_matrix(client: Any, path: str) -> dict[str, list[str]]:
 def register_secrets_tools(mcp: FastMCP):
     """Register the OpenBao logical and KV tools."""
 
+    # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
+    # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
+    # the in-tool confirmation stays the second layer and the read masked.
     @mcp.tool(
         tags={"logical"},
-        annotations={"readOnlyHint": False, "destructiveHint": False},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
     )
     async def openbao_logical_read(
         path: str = Field(description="Full API path, for example secret/data/app."),
@@ -412,9 +417,15 @@ def register_secrets_tools(mcp: FastMCP):
         """Unwrap a response-wrapping token and return the wrapped secret once."""
         return client.Logical().Unwrap(token)
 
+    # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
+    # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
+    # the in-tool confirmation stays the second layer and the read masked.
+    # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
+    # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
+    # the in-tool confirmation stays the second layer and the read masked.
     @mcp.tool(
         tags={"kv"},
-        annotations={"readOnlyHint": False, "destructiveHint": False},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
     )
     async def openbao_kv2_get(
         secret_path: str = Field(description="Secret path inside the mount."),
@@ -585,9 +596,12 @@ def register_secrets_tools(mcp: FastMCP):
             cursor=cursor,
         )
 
+    # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
+    # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
+    # the in-tool confirmation stays the second layer and the read masked.
     @mcp.tool(
         tags={"kv"},
-        annotations={"readOnlyHint": False, "destructiveHint": False},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
     )
     async def openbao_kv1_get(
         secret_path: str = Field(description="Secret path inside the mount."),
