@@ -62,6 +62,22 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 refusals=(),
             ),
             ToolStep(
+                "openbao_kv2_list_metadata",
+                params=("mount_path", "prefix", "page_size", "cursor"),
+                result=("names", "next_cursor"),
+                refusals=(
+                    Refusal(
+                        "MOUNT_NOT_ALLOWED",
+                        "the mount is not a mounted KV v2 mount",
+                    ),
+                    Refusal("INVALID_PATH", "the path prefix or cursor is malformed"),
+                    Refusal(
+                        "PAGE_TOO_LARGE",
+                        "the page size is outside the allowed bound",
+                    ),
+                ),
+            ),
+            ToolStep(
                 "openbao_kv1_get",
                 params=("secret_path",),
                 result=("result",),
@@ -469,6 +485,7 @@ LINKS: tuple[SurfaceLink, ...] = (
             "openbao_read_secret",
             "openbao_kv2_get",
             "openbao_kv2_metadata",
+            "openbao_kv2_list_metadata",
             "openbao_kv1_get",
             "openbao_logical_read",
         ),

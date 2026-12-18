@@ -5,9 +5,16 @@ from typing import Any
 from fastmcp import Context, FastMCP
 from fastmcp.dependencies import Depends
 from pydantic import Field
+from scion_sdk.exceptions import RefusalError
 
 from openbao_mcp.auth import get_client
-from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
+from openbao_mcp.mcp._guard import (
+    CONFIRMATION_REQUIRED,
+    INVALID_PATH,
+    MOUNT_NOT_ALLOWED,
+    PAGE_TOO_LARGE,
+)
+from openbao_mcp.mcp.mcp_sys import mount_records
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
 CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
@@ -42,7 +49,112 @@ def _scoped(client: Any, namespace: str | None) -> Any:
 
 #: The logical actions the secrets surface dispatches. The set stays closed:
 #: a metadata-only surface must not grow a value-bearing action by accident.
-LOGICAL_ACTIONS = frozenset({"metadata"})
+#: ``list_metadata`` (R001.1) joins it as a second metadata-only action; the
+#: write actions stay a separate closed set (see ``WRITE_ACTIONS``).
+LOGICAL_ACTIONS = frozenset({"metadata", "list_metadata"})
+
+#: The largest page of names ``list_metadata`` returns (R001.1).
+_MAX_PAGE_SIZE = 100
+#: The page size ``list_metadata`` returns when the caller names none.
+_DEFAULT_PAGE_SIZE = 50
+
+
+def _clean_prefix(prefix: str) -> str:
+    """One path prefix of a KV v2 mount, or ``INVALID_PATH``."""
+    cleaned = prefix.strip().strip("/")
+    if ".." in cleaned.split("/"):
+        raise RefusalError(
+            INVALID_PATH, "the path prefix must not contain '..' segments"
+        )
+    return cleaned
+
+
+def _require_kv_v2_mount(client: Any, mount_path: str) -> None:
+    """Refuse ``MOUNT_NOT_ALLOWED`` unless the mount is a mounted KV v2 mount.
+
+    The mount table is the authority: the caller names a mount, and only a
+    mount that ``sys/mounts`` records as a KV v2 mount may be listed or
+    written through the KV v2 actions.
+    """
+    mount = mount_path.strip("/")
+    if mount:
+        for record in mount_records(client.get_mounts()):
+            if str(record.get("path", "")).strip("/") == mount:
+                options = record.get("options") or {}
+                if record.get("type") == "kv" and str(options.get("version")) == "2":
+                    return
+                raise RefusalError(
+                    MOUNT_NOT_ALLOWED, f"the mount {mount!r} is not a KV v2 mount"
+                )
+    raise RefusalError(
+        MOUNT_NOT_ALLOWED, f"the mount {mount!r} is not a mounted KV v2 mount"
+    )
+
+
+def _version_facts(body: dict[str, Any]) -> dict[str, Any]:
+    """The version facts of one KV v2 metadata body; never a value."""
+    versions = body.get("versions") or {}
+    current = body.get("current_version")
+    if current is None and versions:
+        current = max(int(number) for number in versions)
+    entry = versions.get(str(current)) or {}
+    return {
+        "current_version": current,
+        "created": body.get("created_time") or entry.get("created_time"),
+        "updated": body.get("updated_time") or entry.get("created_time"),
+        "deleted": bool(entry.get("removal_time")) or bool(body.get("deletion_time")),
+    }
+
+
+def _list_metadata_view(
+    client: Any, *, mount_path: str, prefix: str, page_size: int, cursor: str
+) -> dict[str, Any]:
+    """Names and version facts under a prefix; the reply holds no value.
+
+    CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1: the list reuses the
+    KV v2 list and metadata calls of R001. The page is bounded by
+    ``page_size`` (1 to ``_MAX_PAGE_SIZE``) and a ``cursor`` offset into the
+    sorted keys; ``next_cursor`` names the next page while one remains.
+    """
+    cleaned = _clean_prefix(prefix)
+    if (
+        not isinstance(page_size, int)
+        or isinstance(page_size, bool)
+        or not 1 <= page_size <= _MAX_PAGE_SIZE
+    ):
+        raise RefusalError(
+            PAGE_TOO_LARGE,
+            f"page_size must be an integer from 1 to {_MAX_PAGE_SIZE}",
+        )
+    offset = 0
+    if cursor.strip():
+        try:
+            offset = int(cursor.strip())
+        except ValueError:
+            raise RefusalError(
+                INVALID_PATH, "the cursor must be the offset of an earlier page"
+            ) from None
+        if offset < 0:
+            raise RefusalError(INVALID_PATH, "the cursor must not be negative")
+    _require_kv_v2_mount(client, mount_path)
+    listed = client.Logical().List(f"{mount_path.strip('/')}/metadata/{cleaned}")
+    keys = sorted(
+        str(key)
+        for key in (listed.get("data") or {}).get("keys") or []
+        if not str(key).endswith("/")
+    )
+    page = keys[offset : offset + page_size]
+    names = [
+        {
+            "name": key,
+            **_version_facts(
+                client.KVv2(mount_path).GetMetadata(None, key).get("data") or {}
+            ),
+        }
+        for key in page
+    ]
+    end = offset + page_size
+    return {"names": names, "next_cursor": str(end) if end < len(keys) else None}
 
 
 def _dispatch_logical_action(
@@ -52,6 +164,9 @@ def _dispatch_logical_action(
     secret_path: str,
     mount_path: str = "secret",
     namespace: str | None = None,
+    prefix: str = "",
+    page_size: int = _DEFAULT_PAGE_SIZE,
+    cursor: str = "",
 ) -> dict[str, Any]:
     """Route one metadata-only logical action; every other action is refused.
 
@@ -59,13 +174,25 @@ def _dispatch_logical_action(
     reuses the KV v2 ``GetMetadata`` method and curates its answer down to
     path, current version, created and updated time plus the policy-to-path
     capability matrix. No value, data or token key survives the curation.
+
+    CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1: the ``list_metadata``
+    action reuses the KV v2 list and metadata calls and answers with names
+    and version facts only — never a value, a data key or a token.
     """
     if action not in LOGICAL_ACTIONS:
         raise ValueError(
             f"unknown logical action {action!r}: the secrets surface "
-            "dispatches metadata only"
+            "dispatches metadata-only actions"
         )
     scoped = _scoped(client, namespace)
+    if action == "list_metadata":
+        return _list_metadata_view(
+            scoped,
+            mount_path=mount_path,
+            prefix=prefix,
+            page_size=page_size,
+            cursor=cursor,
+        )
     response = scoped.KVv2(mount_path).GetMetadata(None, secret_path)
     return _metadata_view(scoped, response, secret_path, mount_path)
 
@@ -75,17 +202,13 @@ def _metadata_view(
 ) -> dict[str, Any]:
     """Curate a GetMetadata answer; the raw response never leaves this file."""
     body = response.get("data") or {}
-    versions = body.get("versions") or {}
-    current = body.get("current_version")
-    if current is None and versions:
-        current = max(int(number) for number in versions)
-    entry = versions.get(str(current)) or {}
+    facts = _version_facts(body)
     path = f"{mount_path.strip('/')}/data/{secret_path.lstrip('/')}"
     return {
         "path": path,
-        "current_version": current,
-        "created": body.get("created_time") or entry.get("created_time"),
-        "updated": body.get("updated_time") or entry.get("created_time"),
+        "current_version": facts["current_version"],
+        "created": facts["created"],
+        "updated": facts["updated"],
         "capabilities": _policy_capability_matrix(client, path),
     }
 
@@ -234,6 +357,42 @@ def register_secrets_tools(mcp: FastMCP):
             secret_path=secret_path,
             mount_path=mount_path,
             namespace=namespace,
+        )
+
+    @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
+    async def openbao_kv2_list_metadata(
+        mount_path: str = Field(default="secret", description="KV v2 mount."),
+        prefix: str = Field(
+            default="",
+            description="Path prefix whose secret names are listed; empty lists the mount root.",
+        ),
+        page_size: int = Field(
+            default=_DEFAULT_PAGE_SIZE,
+            description=f"Names per page, from 1 to {_MAX_PAGE_SIZE}.",
+        ),
+        cursor: str = Field(
+            default="",
+            description="Offset of the page to return; empty starts at the first page.",
+        ),
+        namespace: str | None = _NAMESPACE_FIELD,
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> Any:
+        """List secret names and version facts under a prefix; never a value.
+
+        CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1: one entry per name
+        carries the current version, created and updated time and whether the
+        version is deleted. A metadata read needs no approval.
+        """
+        return _dispatch_logical_action(
+            client,
+            "list_metadata",
+            secret_path="",
+            mount_path=mount_path,
+            namespace=namespace,
+            prefix=prefix,
+            page_size=page_size,
+            cursor=cursor,
         )
 
     @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
