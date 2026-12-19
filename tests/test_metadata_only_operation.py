@@ -142,7 +142,7 @@ class FakeClient:
     def Logical(self) -> FakeLogical:
         return FakeLogical()
 
-    def get_mounts(self) -> dict[str, Any]:
+    def mount_table(self) -> dict[str, Any]:
         return SYS_MOUNTS
 
     def Auth(self) -> FakeAuth:

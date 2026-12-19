@@ -19,6 +19,7 @@ from openbao_mcp.mcp._guard import (
     serve_secret_read,
 )
 from openbao_mcp.mcp.mcp_sys import mount_records
+from openbao_mcp.response_models import ListMetadataView, ListSecretsView
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True}
@@ -77,11 +78,13 @@ def _require_kv_v2_mount(client: Any, mount_path: str) -> None:
 
     The mount table is the authority: the caller names a mount, and only a
     mount that ``sys/mounts`` records as a KV v2 mount may be listed or
-    written through the KV v2 actions.
+    written through the KV v2 actions. The entitlement-scoped read lives on
+    the facade client as ``mount_table`` (the served class keeps only the
+    write operations).
     """
     mount = mount_path.strip("/")
     if mount:
-        for record in mount_records(client.get_mounts()):
+        for record in mount_records(client.mount_table()):
             if str(record.get("path", "")).strip("/") == mount:
                 options = record.get("options") or {}
                 if record.get("type") == "kv" and str(options.get("version")) == "2":
@@ -409,7 +412,18 @@ def register_secrets_tools(mcp: FastMCP):
             return CONFIRMATION_REQUIRED
         return client.Logical().Delete(path)
 
-    @mcp.tool(tags={"logical"}, annotations=READ_ONLY)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: it lists the children of an arbitrary API path, so the
+    # answer shape is backend-specific (a LIST can carry ``key_info`` and
+    # whatever the backend puts in the data block) and no fixed-field model
+    # can carry it without dropping or changing wire fields; the read is not
+    # provably clean and every secrets-connector rule classifies it
+    # destructive, the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"logical"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_logical_list(
         path: str = Field(description="Full API path whose children are listed."),
         namespace: str | None = _NAMESPACE_FIELD,
@@ -434,6 +448,33 @@ def register_secrets_tools(mcp: FastMCP):
     ) -> Any:
         """Unwrap a response-wrapping token and return the wrapped secret once."""
         return client.Logical().Unwrap(token)
+
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is a
+    # true read and hand-registered, not generated: scion-sdk 0.17.1 serves
+    # a GET-derived tool read-only with a free-form answer whatever the
+    # method returns, so ``list_secrets`` moved off the served class to the
+    # facade and this tool answers the closed ``ListSecretsView`` — a KV v2
+    # metadata LIST carries key names only, never a value. R003 keeps the
+    # generated surface write-only; see the init-status note in
+    # ``openbao_mcp/mcp/mcp_sys.py`` on the row citation.
+    @mcp.tool(
+        tags={"logical"},
+        annotations=READ_ONLY,
+    )
+    async def openbao_list_secrets(
+        mount: str = Field(description="Mount that holds the secrets."),
+        path: str = Field(
+            default="",
+            description="Path prefix under the mount to list; empty lists the mount root.",
+        ),
+        namespace: str | None = _NAMESPACE_FIELD,
+        client=Depends(get_client),
+        ctx: Context | None = _CTX,
+    ) -> ListSecretsView:
+        """List secrets under a path."""
+        return ListSecretsView.model_validate(
+            client.list_secrets(mount, path, namespace)
+        )
 
     # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
     # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);
@@ -579,7 +620,18 @@ def register_secrets_tools(mcp: FastMCP):
             return CONFIRMATION_REQUIRED
         return client.KVv2(mount_path).Delete(None, secret_path)
 
-    @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: its curated answer carries the free-form policy-to-path
+    # ``capabilities`` matrix (policy names are caller-site data, the map is
+    # not a fixed field set) and the custom metadata of the version, so a
+    # closed model would drop fields the consumers of the read need; the
+    # read is not provably clean and every secrets-connector rule classifies
+    # it destructive, the owner-approval gate until scion-sdk 0.18.1. No
+    # other row names this surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"kv"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_kv2_metadata(
         secret_path: str = Field(description="Secret path inside the mount."),
         mount_path: str = Field(default="secret", description="KV v2 mount."),
@@ -596,6 +648,11 @@ def register_secrets_tools(mcp: FastMCP):
             namespace=namespace,
         )
 
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is a
+    # true read: it answers the closed ``ListMetadataView`` (fixed fields —
+    # the curated names, version facts and cursor of R001.1, no secret or
+    # free-form field), so the read is provably clean. See the init-status
+    # note in ``openbao_mcp/mcp/mcp_sys.py`` on the row citation.
     @mcp.tool(tags={"kv"}, annotations=READ_ONLY)
     async def openbao_kv2_list_metadata(
         mount_path: str = Field(default="secret", description="KV v2 mount."),
@@ -614,14 +671,14 @@ def register_secrets_tools(mcp: FastMCP):
         namespace: str | None = _NAMESPACE_FIELD,
         client=Depends(get_client),
         ctx: Context | None = _CTX,
-    ) -> Any:
+    ) -> ListMetadataView:
         """List secret names and version facts under a prefix; never a value.
 
         CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1: one entry per name
         carries the current version, created and updated time and whether the
         version is deleted. A metadata read needs no approval.
         """
-        return _dispatch_logical_action(
+        answer = _dispatch_logical_action(
             client,
             "list_metadata",
             secret_path="",
@@ -631,6 +688,7 @@ def register_secrets_tools(mcp: FastMCP):
             page_size=page_size,
             cursor=cursor,
         )
+        return ListMetadataView.model_validate(answer)
 
     # CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: the destructive effect is the
     # owner-approval gate until ``approval_required`` lands (scion-sdk 0.18.1);

@@ -36,12 +36,11 @@ class Api(ApiClientBase):
         """Delete a secret path."""
         return self.request("DELETE", f"/v1/{mount}/data/{path}")
 
-    def list_secrets(
-        self, mount: str, path: str = "", namespace: str | None = None
-    ) -> dict:
-        """List secrets under a path."""
-        return self.request(
-            "LIST",
-            f"/v1/{mount}/metadata/{path}",
-            headers=_namespace_headers(namespace),
-        )
+
+# Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — ``list_secrets`` moved off
+# the served class to the facade ``openbao_mcp.api_client.Api`` (R003 keeps
+# only the REST write operations as generated tools); the served read tool
+# ``openbao_list_secrets`` is hand-registered in
+# ``openbao_mcp/mcp/mcp_secrets.py`` and answers with the closed
+# ``ListSecretsView`` of ``openbao_mcp/response_models.py`` — a KV v2
+# metadata LIST carries key names only, never a value.

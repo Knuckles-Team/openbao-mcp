@@ -3,10 +3,15 @@
 CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005: every served tool that writes or
 returns a secret value is served destructive — the owner-approval gate until
 ``approval_required`` lands (scion-sdk 0.18.1) — and only true reads stay
-read. The table below names every served tool with its effect. A tool the
-server serves that the table does not name, a tool the table names that the
-server no longer serves, or a served annotation that disagrees with the table
-fails this test.
+read. A read stays read only when it is provably clean: it answers a named
+closed response model (fixed fields, no secret-bearing or free-form field,
+a served ``output_schema`` with ``properties`` and never
+``additionalProperties: true``); every read that is not provably clean is
+declared destructive. The tables below name every served tool with its
+effect, and every read with its response model. A tool the server serves
+that the table does not name, a tool the table names that the server no
+longer serves, or a served annotation that disagrees with the table fails
+this test.
 
 Where the operation lives on an Api method, the method carries the SDK
 declaration (:func:`scion_sdk.mcp.destructive.is_declared_destructive`) and
@@ -27,7 +32,8 @@ from openbao_mcp.api_client import Api
 
 #: name -> effect: every served tool of the connector, one effect each.
 #: ``destructive`` writes or returns a secret value (the owner-approval gate
-#: until scion-sdk 0.18.1); ``read`` is a true read that returns no secret.
+#: until scion-sdk 0.18.1); ``read`` is a true read that returns no secret
+#: and answers a named closed response model (READ_MODELS).
 EFFECTS: dict[str, str] = {
     # Auth: the login and token tools mint, return or extend credentials.
     "openbao_auth_login": "destructive",
@@ -36,9 +42,10 @@ EFFECTS: dict[str, str] = {
     "openbao_auth_token_create": "destructive",
     "openbao_auth_token_renew": "destructive",
     "openbao_auth_token_revoke": "destructive",
-    # Auth metadata: the lookup answers with the token's policies and ttl,
-    # never the token value (the caller supplied it).
-    "openbao_auth_token_lookup": "read",
+    # Auth metadata: the lookup answers with the token's id and accessor — a
+    # revocable handle — and the call carries a live token, so it is not
+    # provably clean and is served destructive (R005).
+    "openbao_auth_token_lookup": "destructive",
     # Secrets writes: a write replaces or creates stored data.
     "openbao_logical_write": "destructive",
     "openbao_logical_write_bytes": "destructive",
@@ -58,9 +65,13 @@ EFFECTS: dict[str, str] = {
     "openbao_kv2_delete": "destructive",
     "openbao_kv1_delete": "destructive",
     "openbao_delete_secret": "destructive",
-    # Secrets metadata reads: names, versions and facts only (R001, R001.1).
-    "openbao_logical_list": "read",
-    "openbao_kv2_metadata": "read",
+    # Secrets metadata: the generic LIST and the KV v2 metadata answer carry
+    # backend-specific or free-form shapes (key_info, the policy matrix), so
+    # they are not provably clean and are served destructive (R005). The
+    # curated KV v2 name list is the exception: it answers the closed
+    # ListMetadataView and stays a read (R001.1).
+    "openbao_logical_list": "destructive",
+    "openbao_kv2_metadata": "destructive",
     "openbao_kv2_list_metadata": "read",
     "openbao_list_secrets": "read",
     # System: init, unseal, seal, raft join and mount enabling change the
@@ -70,25 +81,33 @@ EFFECTS: dict[str, str] = {
     "openbao_sys_unseal": "destructive",
     "openbao_sys_raft_join": "destructive",
     "openbao_enable_mount": "destructive",
-    # System status reads: health, leader, seal and autopilot facts only.
+    # System status reads: health, leader, seal and autopilot facts only —
+    # the autopilot state answer is a framework envelope whose keys the
+    # server decodes through mapstructure, so it is not provably clean and
+    # is served destructive (R005); the rest answer closed models.
     "openbao_sys_init_status": "read",
     "openbao_sys_seal_status": "read",
     "openbao_sys_health": "read",
     "openbao_sys_leader": "read",
     "openbao_sys_ha_status": "read",
-    "openbao_sys_raft_autopilot_state": "read",
-    # SSH: the role issues a credential and the CA signs a key.
+    "openbao_sys_raft_autopilot_state": "destructive",
+    # SSH: the role issues a credential and the CA signs a key; verifying a
+    # one-time password can consume it, so it is served destructive (R005).
     "openbao_ssh_credential": "destructive",
     "openbao_ssh_sign_key": "destructive",
-    "openbao_ssh_verify": "read",
-    # Mount metadata reads: the snapshot and the KG ingest carry mount
-    # metadata only, never a secret value (R007).
+    "openbao_ssh_verify": "destructive",
+    # Mount metadata: the snapshot carries the typed mount-options map the
+    # connector mount source reads and stays a closed read (R007); the KG
+    # ingest writes into medulla and is served destructive (R005).
     "openbao_mounts_snapshot": "read",
-    "openbao_ingest_mounts": "read",
-    # Generated metadata reads: health, mounts and the OpenAPI spec.
+    "openbao_ingest_mounts": "destructive",
+    # The generated reads moved to hand-registered tools: health and the
+    # secret list answer closed models and stay reads; the mount table and
+    # the compiled OpenAPI document are free-form and served destructive
+    # (R005).
     "openbao_get_health": "read",
-    "openbao_get_mounts": "read",
-    "openbao_get_internal_openapi_spec": "read",
+    "openbao_get_mounts": "destructive",
+    "openbao_get_internal_openapi_spec": "destructive",
 }
 
 #: The destructive tools whose operation lives on an Api method: the method
@@ -99,6 +118,23 @@ API_METHODS = {
     "openbao_write_secret": "write_secret",
     "openbao_delete_secret": "delete_secret",
     "openbao_enable_mount": "enable_mount",
+    "openbao_auth_token_lookup": "token_lookup",
+}
+
+#: name -> the named response model of every served read: the fixed-field
+#: class in ``openbao_mcp.response_models`` whose fields are the tool's
+#: answer, asserted field for field below. A read without a model, or a
+#: model whose served schema is not closed, fails this test.
+READ_MODELS: dict[str, str] = {
+    "openbao_sys_init_status": "InitStatusView",
+    "openbao_sys_seal_status": "SealStatusView",
+    "openbao_sys_health": "HealthView",
+    "openbao_sys_leader": "LeaderView",
+    "openbao_sys_ha_status": "HAStatusView",
+    "openbao_kv2_list_metadata": "ListMetadataView",
+    "openbao_list_secrets": "ListSecretsView",
+    "openbao_mounts_snapshot": "MountsSnapshotView",
+    "openbao_get_health": "HealthView",
 }
 
 
@@ -145,4 +181,48 @@ def test_every_served_tool_declares_its_effect() -> None:
         assert is_declared_destructive(getattr(Api, method)), (
             f"{tool}: Api.{method} carries no @destructive_operation "
             "declaration, so the served annotation is not declaration-driven"
+        )
+    # The KG ingest carries the SDK declaration too: the served tool wraps
+    # the ingest operation, which is not an Api method.
+    from openbao_mcp import kg_ingest
+
+    assert is_declared_destructive(kg_ingest.ingest_mounts), (
+        "openbao_ingest_mounts: kg_ingest.ingest_mounts carries no "
+        "@destructive_operation declaration"
+    )
+
+
+# spec: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005
+def test_every_served_read_answers_its_named_closed_model() -> None:
+    from pydantic import BaseModel
+
+    from openbao_mcp import response_models
+
+    tools = _served_tools()
+    reads = {name for name, effect in EFFECTS.items() if effect == "read"}
+    assert reads == set(READ_MODELS), (
+        "the read table and the response-model table disagree: reads without "
+        f"a model {sorted(reads - set(READ_MODELS))}, models without a read "
+        f"{sorted(set(READ_MODELS) - reads)}"
+    )
+    for name, model_name in sorted(READ_MODELS.items()):
+        model = getattr(response_models, model_name, None)
+        assert model is not None, f"{name}: response model {model_name} is gone"
+        assert issubclass(model, BaseModel), (
+            f"{name}: {model_name} is not a pydantic model"
+        )
+        schema = tools[name].output_schema or {}
+        assert schema.get("properties"), (
+            f"{name}: the served output_schema has no properties, so the "
+            "read does not answer its named model"
+        )
+        assert schema.get("additionalProperties") is not True, (
+            f"{name}: the served output_schema allows additional properties, "
+            "so the read does not answer a closed model"
+        )
+        served_fields = set(schema["properties"])
+        assert served_fields == set(model.model_fields), (
+            f"{name}: the served output_schema fields "
+            f"{sorted(served_fields)} disagree with {model_name} "
+            f"{sorted(model.model_fields)}"
         )

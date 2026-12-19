@@ -72,7 +72,7 @@ class FakeClient:
     def KVv2(self, mount_path: str) -> FakeKVv2:
         return FakeKVv2(self._state)
 
-    def get_mounts(self) -> dict[str, Any]:
+    def mount_table(self) -> dict[str, Any]:
         return SYS_MOUNTS
 
 

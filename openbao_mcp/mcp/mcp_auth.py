@@ -108,14 +108,24 @@ def register_auth_tools(mcp: FastMCP):
         """Create a child token. The token value appears only in this response."""
         return client.Auth().Token().Create(opts)
 
-    @mcp.tool(tags={"auth"}, annotations=READ_ONLY)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the lookup answers with the token's id and accessor — a
+    # revocable handle — and the call carries a live token, so the read is
+    # not provably clean; every secrets-connector rule classifies it as
+    # value-bearing and the owner-approval gate runs until scion-sdk 0.18.1.
+    # No other row names this surface; R005 owns the destructive declaration
+    # and ``Api.token_lookup`` carries it.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_token_lookup(
         token: str = Field(description="The token to look up."),
         client=Depends(get_client),
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Read a token's policies, ttl and metadata."""
-        return client.Auth().Token().Lookup(token)
+        return client.token_lookup(token)
 
     # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
     # destructive: renewing a token lease writes token state, the
