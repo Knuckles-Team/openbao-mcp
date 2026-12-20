@@ -1,0 +1,5 @@
+CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005: VERIFIED ['tests/test_destructive_declaration.py:10', 'tests/test_secret_read_gate.py:109', 'tests/test_secret_read_gate.py:57', 'tests/test_value_read_effect.py:118']
+CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1: VERIFIED ['tests/test_secret_read_gate.py:109', 'tests/test_secret_read_gate.py:57']
+CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1: VERIFIED ['tests/test_metadata_only_operation.py:193', 'tests/test_metadata_only_operation.py:235']
+CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2: VERIFIED ['tests/test_put_generated.py:127', 'tests/test_put_generated.py:149', 'tests/test_put_generated.py:79']
+ALL VERIFIED

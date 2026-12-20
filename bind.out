@@ -1,0 +1,9 @@
+ok   CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1 test_list_metadata_returns_names_and_versions_and_no_value
+ok   CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.1 test_list_metadata_refuses_bad_mount_path_page_and_cursor
+ok   CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2 test_existing_path_is_refused_and_the_reply_and_logs_hold_no_value
+ok   CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2 test_unapproved_generated_write_is_refused_before_anything_upstream
+ok   CONN-OPENBAO-MCP-DATA-PLATFORM-OPERATIONS-R001.2 test_generated_write_refuses_bad_path_generator_and_mount
+ok   CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1 test_a_value_read_refuses_without_approval_and_masks_values_when_approved
+ok   CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1 test_registered_value_reads_carry_no_read_only_annotation_and_gate
+ok   CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 test_every_served_tool_declares_its_effect
+bindings: 8 checked, 0 failed
