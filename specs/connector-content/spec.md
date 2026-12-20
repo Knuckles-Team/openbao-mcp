@@ -26,17 +26,20 @@ The fleet operator and the engine rely on this behaviour of `openbao-mcp`: `pypr
 **Acceptance Scenarios**:
 
 1. **Given** the `openbao-mcp` connector built from the default branch, **When** `tests/test_default_content_surfaces.py::test_default_content_surfaces` runs, **Then** `resources/list` includes `skill://` and `ontology://`; `prompts/list` includes each packaged prompt.
+2. **Given** the `openbao-mcp` connector built from the default branch, **When** `tests/test_secret_read_gate.py::test_a_value_read_refuses_without_approval_and_masks_values_when_approved` runs, **Then** the behaviour of row `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1` holds: value-bearing secret reads are approval-gated and redacted by default.
 
 ### Edge Cases
 
 - The vendor service is unreachable or rejects the credential: the connector returns the SDK typed error and never a partial result.
 - An argument outside the documented inputs is refused with the SDK typed refusal and causes no effect on the vendor service.
+- If `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1` is not met, its proving test fails: value-bearing secret reads are approval-gated and redacted by default.
 
 ## Requirements
 
 - **FR-001**: Default content. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R001`.
 - **FR-002**: The packaged ontology extends only the core ontology and redeclares no core term (`CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R004`).
 - **FR-003**: The revoke and delete tools are declared destructive (`CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005`).
+- **FR-004**: Value-bearing secret reads are approval-gated and redacted by default. Rows: `CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1`.
 
 ## Success Criteria
 

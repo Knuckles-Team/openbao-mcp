@@ -10,7 +10,6 @@ from openbao_mcp.auth import get_client
 from openbao_mcp.mcp._guard import CONFIRMATION_REQUIRED
 
 READ_ONLY = {"readOnlyHint": True, "idempotentHint": True}
-CHANGES_STATE = {"readOnlyHint": False, "destructiveHint": False}
 DESTRUCTIVE = {"readOnlyHint": False, "destructiveHint": True}
 
 
@@ -25,7 +24,14 @@ class _AuthMethod:
 def register_auth_tools(mcp: FastMCP):
     """Register the OpenBao auth tools."""
 
-    @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the login returns an issued client token, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_login(
         data: dict[str, Any] = Field(
             description="Credential fields of the auth method, e.g. username and password."
@@ -39,7 +45,14 @@ def register_auth_tools(mcp: FastMCP):
         """Log in through an auth method mount and return the issued client token."""
         return client.Auth().Login(None, _AuthMethod(mount, data))
 
-    @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the login returns the token (or the MFA requirement),
+    # the owner-approval gate until scion-sdk 0.18.1. No other row names
+    # this surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_mfa_login(
         data: dict[str, Any] = Field(
             description="Credential fields of the auth method."
@@ -56,7 +69,14 @@ def register_auth_tools(mcp: FastMCP):
         """Start an MFA-protected login and return the MFA requirement or the token."""
         return client.Auth().MFALogin(None, _AuthMethod(mount, data), *creds)
 
-    @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the completion returns the issued token, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_mfa_validate(
         mfa_secret: str = Field(
             description="The MFA request id returned by the login."
@@ -70,7 +90,14 @@ def register_auth_tools(mcp: FastMCP):
         """Complete an MFA login with the passcodes and return the issued token."""
         return client.Auth().MFAValidate(None, mfa_secret, payload)
 
-    @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the token value appears only in this response, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_token_create(
         opts: dict[str, Any] = Field(
             description="Token request: policies, ttl, renewable, display_name, num_uses."
@@ -81,16 +108,33 @@ def register_auth_tools(mcp: FastMCP):
         """Create a child token. The token value appears only in this response."""
         return client.Auth().Token().Create(opts)
 
-    @mcp.tool(tags={"auth"}, annotations=READ_ONLY)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the lookup answers with the token's id and accessor — a
+    # revocable handle — and the call carries a live token, so the read is
+    # not provably clean; every secrets-connector rule classifies it as
+    # value-bearing and the owner-approval gate runs until scion-sdk 0.18.1.
+    # No other row names this surface; R005 owns the destructive declaration
+    # and ``Api.token_lookup`` carries it.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_token_lookup(
         token: str = Field(description="The token to look up."),
         client=Depends(get_client),
         ctx: Context | None = Field(default=None, description="MCP context"),
     ) -> Any:
         """Read a token's policies, ttl and metadata."""
-        return client.Auth().Token().Lookup(token)
+        return client.token_lookup(token)
 
-    @mcp.tool(tags={"auth"}, annotations=CHANGES_STATE)
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: renewing a token lease writes token state, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # surface; R005 owns the destructive declaration.
+    @mcp.tool(
+        tags={"auth"},
+        annotations={"readOnlyHint": False, "destructiveHint": True},
+    )
     async def openbao_auth_token_renew(
         token: str = Field(description="The token to renew."),
         increment: int = Field(

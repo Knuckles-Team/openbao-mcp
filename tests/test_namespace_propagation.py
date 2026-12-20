@@ -60,7 +60,7 @@ def test_configured_namespace_reaches_the_request_headers(monkeypatch):
     _configure(monkeypatch, captured, "team-a")
 
     client = get_client()
-    client.read_secret("secret", "app/db")
+    client.read_secret("secret", "app/db", confirm=True)
     client.list_secrets("secret", "app")
 
     for request in captured:
@@ -73,7 +73,7 @@ def test_every_new_client_inherits_the_configured_namespace(monkeypatch):
     captured = []
     _configure(monkeypatch, captured, "team-a")
 
-    get_client().read_secret("secret", "app/db")
+    get_client().read_secret("secret", "app/db", confirm=True)
     get_client().list_secrets("secret", "app")
 
     for request in captured:
@@ -85,7 +85,7 @@ def test_without_a_configured_namespace_the_root_is_targeted(monkeypatch):
     captured = []
     _configure(monkeypatch, captured, None)
 
-    get_client().read_secret("secret", "app/db")
+    get_client().read_secret("secret", "app/db", confirm=True)
 
     assert "x-vault-namespace" not in captured[0].headers
     assert "x-bao-namespace" not in captured[0].headers
@@ -97,11 +97,11 @@ def test_per_call_namespace_override_wins_and_does_not_leak(monkeypatch):
     _configure(monkeypatch, captured, "team-a")
     client = get_client()
 
-    client.read_secret("secret", "app/db", namespace="team-b")
+    client.read_secret("secret", "app/db", namespace="team-b", confirm=True)
     assert captured[0].headers["x-vault-namespace"] == "team-b"
     assert captured[0].headers["x-bao-namespace"] == "team-b"
 
-    client.read_secret("secret", "app/db")
+    client.read_secret("secret", "app/db", confirm=True)
     assert captured[1].headers["x-vault-namespace"] == "team-a"
 
 
@@ -111,11 +111,11 @@ def test_empty_override_targets_root_without_leaking(monkeypatch):
     _configure(monkeypatch, captured, "team-a")
     client = get_client()
 
-    client.read_secret("secret", "app/db", namespace="")
+    client.read_secret("secret", "app/db", namespace="", confirm=True)
     assert not captured[0].headers.get("x-vault-namespace")
     assert not captured[0].headers.get("x-bao-namespace")
 
-    client.read_secret("secret", "app/db")
+    client.read_secret("secret", "app/db", confirm=True)
     assert captured[1].headers["x-vault-namespace"] == "team-a"
 
 
@@ -144,7 +144,7 @@ def test_unauthorized_namespace_stays_a_permission_error(monkeypatch):
     client = get_client()
 
     with pytest.raises(Exception, match="API error: 403"):
-        client.read_secret("secret", "app/db", namespace="forbidden")
+        client.read_secret("secret", "app/db", namespace="forbidden", confirm=True)
 
 
 def test_secret_tools_expose_the_namespace_override(monkeypatch):
@@ -163,9 +163,11 @@ def test_secret_tools_expose_the_namespace_override(monkeypatch):
         async with Client(mcp) as client:
             await client.call_tool(
                 "openbao_kv2_get",
-                {"secret_path": "app/db", "namespace": "team-b"},
+                {"secret_path": "app/db", "namespace": "team-b", "confirm": True},
             )
-            await client.call_tool("openbao_kv2_get", {"secret_path": "app/db"})
+            await client.call_tool(
+                "openbao_kv2_get", {"secret_path": "app/db", "confirm": True}
+            )
             await client.call_tool(
                 "openbao_logical_list",
                 {"path": "secret/metadata/app", "namespace": ""},

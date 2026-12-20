@@ -16,6 +16,8 @@ from scion_sdk.surface_contracts import (
     ToolUseContract,
 )
 
+from openbao_mcp.mcp._guard import RefusalCode
+
 CONTRACTS: tuple[ToolUseContract, ...] = (
     ToolUseContract(
         "find-a-secret",
@@ -45,15 +47,34 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep(
                 "openbao_read_secret",
-                params=("mount", "path"),
+                params=("mount", "path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(Refusal("not_found", "the named object does not exist"),),
+                refusals=(
+                    Refusal("not_found", "the named object does not exist"),
+                    Refusal(
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_kv2_get",
-                params=("secret_path",),
+                params=("secret_path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(),
+                refusals=(
+                    Refusal(
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_kv2_metadata",
@@ -62,16 +83,53 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 refusals=(),
             ),
             ToolStep(
+                "openbao_kv2_list_metadata",
+                params=("mount_path", "prefix", "page_size", "cursor"),
+                result=("names", "next_cursor"),
+                refusals=(
+                    Refusal(
+                        RefusalCode.MOUNT_NOT_ALLOWED,
+                        "the mount is not a mounted KV v2 mount",
+                    ),
+                    Refusal(
+                        RefusalCode.INVALID_PATH,
+                        "the path prefix or cursor is malformed",
+                    ),
+                    Refusal(
+                        RefusalCode.PAGE_TOO_LARGE,
+                        "the page size is outside the allowed bound",
+                    ),
+                ),
+            ),
+            ToolStep(
                 "openbao_kv1_get",
-                params=("secret_path",),
+                params=("secret_path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(),
+                refusals=(
+                    Refusal(
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_logical_read",
-                params=("path",),
+                params=("path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(),
+                refusals=(
+                    Refusal(
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
         ),
     ),
@@ -94,6 +152,30 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
                 params=("secret_path", "data"),
                 result=("result",),
                 refusals=(),
+            ),
+            ToolStep(
+                "openbao_kv2_put_generated",
+                params=("secret_path", "generators", "confirm"),
+                result=("path", "version", "created"),
+                refusals=(
+                    Refusal(
+                        RefusalCode.WRITE_NOT_APPROVED,
+                        "the generated write is not approved",
+                    ),
+                    Refusal(RefusalCode.INVALID_PATH, "the secret path is malformed"),
+                    Refusal(
+                        RefusalCode.GENERATOR_INVALID,
+                        "a generator spec is out of range",
+                    ),
+                    Refusal(
+                        RefusalCode.MOUNT_NOT_ALLOWED,
+                        "the mount is not a mounted KV v2 mount",
+                    ),
+                    Refusal(
+                        RefusalCode.PATH_EXISTS,
+                        "the path already exists; nothing is overwritten",
+                    ),
+                ),
             ),
             ToolStep(
                 "openbao_kv2_patch",
@@ -121,9 +203,19 @@ CONTRACTS: tuple[ToolUseContract, ...] = (
             ),
             ToolStep(
                 "openbao_read_secret",
-                params=("mount", "path"),
+                params=("mount", "path", "confirm", "reveal"),
                 result=("result",),
-                refusals=(Refusal("not_found", "the named object does not exist"),),
+                refusals=(
+                    Refusal("not_found", "the named object does not exist"),
+                    Refusal(
+                        RefusalCode.SECRET_READ_NOT_APPROVED,
+                        "the value read is not approved",
+                    ),
+                    Refusal(
+                        RefusalCode.SECRET_REVEAL_NOT_APPROVED,
+                        "the reveal is not approved",
+                    ),
+                ),
             ),
         ),
     ),
@@ -469,6 +561,7 @@ LINKS: tuple[SurfaceLink, ...] = (
             "openbao_read_secret",
             "openbao_kv2_get",
             "openbao_kv2_metadata",
+            "openbao_kv2_list_metadata",
             "openbao_kv1_get",
             "openbao_logical_read",
         ),
@@ -480,6 +573,7 @@ LINKS: tuple[SurfaceLink, ...] = (
         tools=(
             "openbao_write_secret",
             "openbao_kv2_put",
+            "openbao_kv2_put_generated",
             "openbao_kv2_patch",
             "openbao_kv1_put",
             "openbao_logical_write",

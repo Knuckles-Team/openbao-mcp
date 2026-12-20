@@ -1,3 +1,5 @@
+from scion_sdk.mcp.destructive import destructive_operation
+
 from openbao_mcp.api.api_client_base import ApiClientBase
 
 
@@ -16,30 +18,29 @@ def _namespace_headers(namespace: str | None) -> dict[str, str] | None:
 
 
 class Api(ApiClientBase):
-    def read_secret(self, mount: str, path: str, namespace: str | None = None) -> dict:
-        """Read a secret key-value path."""
-        return self.request(
-            "GET",
-            f"/v1/{mount}/data/{path}",
-            headers=_namespace_headers(namespace),
-        )
-
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this write surface; R005 owns the destructive declaration.
+    @destructive_operation
     def write_secret(self, mount: str, path: str, secret_data: dict) -> dict:
         """Write a secret key-value path."""
         return self.request(
             "POST", f"/v1/{mount}/data/{path}", data={"data": secret_data}
         )
 
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: the owner-approval gate until scion-sdk 0.18.1. No other
+    # row names this delete surface; R005 owns the destructive declaration.
+    @destructive_operation
     def delete_secret(self, mount: str, path: str) -> dict:
         """Delete a secret path."""
         return self.request("DELETE", f"/v1/{mount}/data/{path}")
 
-    def list_secrets(
-        self, mount: str, path: str = "", namespace: str | None = None
-    ) -> dict:
-        """List secrets under a path."""
-        return self.request(
-            "LIST",
-            f"/v1/{mount}/metadata/{path}",
-            headers=_namespace_headers(namespace),
-        )
+
+# Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — ``list_secrets`` moved off
+# the served class to the facade ``openbao_mcp.api_client.Api`` (R003 keeps
+# only the REST write operations as generated tools); the served read tool
+# ``openbao_list_secrets`` is hand-registered in
+# ``openbao_mcp/mcp/mcp_secrets.py`` and answers with the closed
+# ``ListSecretsView`` of ``openbao_mcp/response_models.py`` — a KV v2
+# metadata LIST carries key names only, never a value.

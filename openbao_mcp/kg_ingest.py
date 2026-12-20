@@ -23,6 +23,7 @@ from scion_sdk.ingest import (
     KnowledgeIngest,
     SourceStream,
 )
+from scion_sdk.mcp.destructive import destructive_operation
 
 logger = logging.getLogger("openbao_mcp.kg")
 
@@ -121,6 +122,13 @@ def _validated_mount_data(mounts: dict[str, Any] | None) -> dict[str, Any]:
     return data
 
 
+# Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool that wraps
+# this ingest (``openbao_ingest_mounts``) is destructive: the ingest writes
+# into medulla, so it is not a read of OpenBao alone; R005 owns the
+# destructive declaration and this method carries it. The ingest stays
+# METADATA ONLY: mount paths, engine types, accessors and server health,
+# never a secret value.
+@destructive_operation
 async def ingest_mounts(
     mounts: dict[str, Any] | None,
     *,

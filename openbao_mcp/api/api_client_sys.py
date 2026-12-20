@@ -1,3 +1,5 @@
+from scion_sdk.mcp.destructive import destructive_operation
+
 from openbao_mcp.api.api_client_base import ApiClientBase
 
 
@@ -31,30 +33,27 @@ def _without_denied_mounts(mounts: dict, denied: set[str]) -> dict:
 
 
 class Api(ApiClientBase):
-    def get_health(self) -> dict:
-        """Get OpenBao engine health status."""
-        return self.request("GET", "/v1/sys/health")
-
-    def get_mounts(self) -> dict:
-        """Get mounted secret engines, scoped to the caller's identity entitlements."""
-        mounts = self.request("GET", "/v1/sys/mounts")
-        if not isinstance(mounts, dict):
-            return mounts
-        data = mounts.get("data") if isinstance(mounts.get("data"), dict) else mounts
-        if not isinstance(data, dict):
-            return mounts
-        mount_paths = _mount_paths(data)
-        denied = set(mount_paths) - set(_entitled("mount", mount_paths))
-        if not denied:
-            return mounts
-        return _without_denied_mounts(mounts, denied)
-
+    # Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the served tool is
+    # destructive: enabling a mount changes the server state, the
+    # owner-approval gate until scion-sdk 0.18.1. No other row names this
+    # write surface; R005 owns the destructive declaration.
+    @destructive_operation
     def enable_mount(self, mount: str, mount_type: str) -> dict:
         """Enable a secrets engine mount."""
         return self.request(
             "POST", f"/v1/sys/mounts/{mount}", data={"type": mount_type}
         )
 
-    def get_internal_openapi_spec(self) -> dict:
-        """Fetch dynamically compiled OpenAPI schema spec."""
-        return self.request("GET", "/v1/sys/internal/specs/openapi")
+
+# Row: CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005 — the sys reads moved off the
+# served class (CONCEPT:AU-OS R003 keeps only the REST write operations as
+# generated tools): ``get_health`` and ``get_mounts`` live on the facade
+# ``openbao_mcp.api_client.Api`` (the mount read as the entitlement-scoped
+# ``mount_table`` seam) and ``get_internal_openapi_spec`` as the
+# ``openapi_specification`` seam; the served tools are hand-registered in
+# ``openbao_mcp/mcp/mcp_sys.py`` — the health and list reads carry the closed
+# response models of ``openbao_mcp/response_models.py`` and the mount and
+# OpenAPI reads are declared destructive, because their free-form answers
+# (the mount ``options`` map, the compiled OpenAPI document) are not provably
+# clean. The helpers below stay the single home of the entitlement filtering
+# the facade seam calls.

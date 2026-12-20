@@ -289,7 +289,26 @@ def test_tool_surface_serves_no_client_plumbing():
         for n, _ in inspect.getmembers(ToolSurfaceApi, inspect.isfunction)
         if not n.startswith("_")
     }
-    assert {"read_secret", "write_secret", "list_secrets", "get_health"} <= public
+    # read_secret is deliberately absent: the value-bearing read is
+    # hand-registered in openbao_mcp/mcp/mcp_secrets.py (a scion-sdk 0.17.1
+    # GET-derived tool would be served read-only), not derived from this
+    # surface (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005.1).
+    # The reads are absent too: every served read is hand-registered —
+    # openbao_get_health and openbao_list_secrets answer the closed response
+    # models of openbao_mcp/response_models.py, and openbao_get_mounts and
+    # openbao_get_internal_openapi_spec are declared destructive because
+    # their free-form answers are not provably clean
+    # (CONN-OPENBAO-MCP-CONNECTOR-CONTENT-R005). The generated surface is
+    # the write operations only; tests/test_value_read_effect.py pins the
+    # served effect of every tool.
+    assert {"write_secret", "delete_secret", "enable_mount"} <= public
+    moved = {
+        "list_secrets",
+        "get_health",
+        "get_mounts",
+        "get_internal_openapi_spec",
+    }
+    assert not (moved & public), moved & public
     plumbing = {
         "Token",
         "SetToken",
